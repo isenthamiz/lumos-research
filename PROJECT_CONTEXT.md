@@ -1,6 +1,6 @@
-# Research Gandalf
+# Lumos
 
-Research Gandalf is a planned research assistant for developers using Codex or Claude Code. It should answer a question with a cited Markdown report and preserve the evidence behind each conclusion. This document records the design agreed before implementation.
+Lumos is a planned research assistant for developers using Codex or Claude Code. It should answer a question with a cited Markdown report and preserve the evidence behind each conclusion. This document records the design agreed before implementation.
 
 ## Architecture
 

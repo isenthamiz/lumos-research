@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS = ROOT / "skills" / "research-gandalf" / "scripts"
+SCRIPTS = ROOT / "skills" / "lumos" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -162,13 +162,13 @@ class WrapperTests(unittest.TestCase):
         outputs = build_wrappers.build()
         for worker in validate.WORKERS:
             for suffix in ("", "-sandbox"):
-                name = f"gandalf-{worker}{suffix}"
+                name = f"lumos-{worker}{suffix}"
                 claude = outputs[build_wrappers.CLAUDE_OUT / f"{name}.md"]
                 codex = tomllib.loads(outputs[build_wrappers.CODEX_OUT / f"{name}.toml"])
                 self.assertIn(f"name: {name}\n", claude)
                 self.assertEqual(codex["name"], name)
                 self.assertIn("## Worker contract", codex["developer_instructions"])
-        sandbox = outputs[build_wrappers.CLAUDE_OUT / "gandalf-web-sandbox.md"]
+        sandbox = outputs[build_wrappers.CLAUDE_OUT / "lumos-web-sandbox.md"]
         self.assertIn("tools: Read, Grep, Glob\n", sandbox)
 
     def test_every_role_is_copied_into_the_skill(self):
@@ -188,12 +188,12 @@ class InstallTests(unittest.TestCase):
 
     def test_install_and_uninstall_both_hosts(self):
         self.assertEqual(self.call(), 0)
-        skill = self.home / ".claude/skills/research-gandalf"
+        skill = self.home / ".claude/skills/lumos"
         self.assertEqual(skill.resolve(), install.SKILL)
-        self.assertTrue((self.home / ".agents/skills/research-gandalf/SKILL.md").exists())
-        codex_agent = self.home / ".codex/agents/gandalf-code.toml"
+        self.assertTrue((self.home / ".agents/skills/lumos/SKILL.md").exists())
+        codex_agent = self.home / ".codex/agents/lumos-code.toml"
         self.assertTrue(codex_agent.is_file() and not codex_agent.is_symlink())  # Codex cannot spawn symlinked agents
-        self.assertTrue((self.home / ".claude/agents/gandalf-code.md").is_symlink())
+        self.assertTrue((self.home / ".claude/agents/lumos-code.md").is_symlink())
         self.assertEqual(self.call(), 0)  # idempotent
         self.assertEqual(self.call("--uninstall"), 0)
         self.assertFalse(skill.exists() or skill.is_symlink())
@@ -201,20 +201,20 @@ class InstallTests(unittest.TestCase):
 
     def test_refreshes_stale_codex_copies(self):
         self.assertEqual(self.call("--host", "codex"), 0)
-        copy = self.home / ".codex/agents/gandalf-web.toml"
+        copy = self.home / ".codex/agents/lumos-web.toml"
         copy.write_text(copy.read_text().splitlines()[0] + "\nname = \"old\"\n")
         self.assertEqual(self.call("--host", "codex"), 0)
-        self.assertEqual(copy.read_bytes(), (install.AGENT_SOURCE["codex"] / "gandalf-web.toml").read_bytes())
+        self.assertEqual(copy.read_bytes(), (install.AGENT_SOURCE["codex"] / "lumos-web.toml").read_bytes())
 
     def test_refuses_foreign_codex_agent(self):
-        foreign = self.home / ".codex/agents/gandalf-web.toml"
+        foreign = self.home / ".codex/agents/lumos-web.toml"
         foreign.parent.mkdir(parents=True)
-        foreign.write_text('name = "gandalf-web"\n')
+        foreign.write_text('name = "lumos-web"\n')
         self.assertEqual(self.call("--host", "codex"), 1)
-        self.assertEqual(foreign.read_text(), 'name = "gandalf-web"\n')
+        self.assertEqual(foreign.read_text(), 'name = "lumos-web"\n')
 
     def test_refuses_to_replace_foreign_files(self):
-        foreign = self.home / ".claude/skills/research-gandalf"
+        foreign = self.home / ".claude/skills/lumos"
         foreign.mkdir(parents=True)
         self.assertEqual(self.call("--host", "claude"), 1)
         self.assertTrue(foreign.is_dir() and not foreign.is_symlink())

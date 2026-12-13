@@ -1,4 +1,4 @@
-# Research Gandalf roadmap
+# Lumos roadmap
 
 The architecture and decisions behind this plan are in [design.md](design.md). Progress is tracked in the GitHub milestones of the same names; this file is the stable plan.
 
@@ -8,9 +8,9 @@ Fixed roles, JSON evidence, bounded review and cited reports, working in both Cl
 
 ### 1. Skeleton
 
-- `skills/research-gandalf/SKILL.md` with the shared workflow, and the worker contract.
+- `skills/lumos/SKILL.md` with the shared workflow, and the worker contract.
 - Seven role briefs in `agents/`.
-- `session.py` (init, plan, merge, review) and `validate.py` (schema and citation resolution) in `skills/research-gandalf/scripts/`.
+- `session.py` (init, plan, merge, review) and `validate.py` (schema and citation resolution) in `skills/lumos/scripts/`.
 - `scripts/build_wrappers.py` generating `hosts/claude/agents/`, `hosts/codex/agents/` and the skill's `roles/`.
 - `scripts/install.py` linking the skill and agents into both hosts.
 - Retry-policy fixtures and unit tests.
@@ -19,7 +19,7 @@ Fixed roles, JSON evidence, bounded review and cited reports, working in both Cl
 
 ### 2. Fixture scenario on Claude Code
 
-Run the retry-policy scenario in sandbox mode through `/research-gandalf`, then rerun with one worker unavailable.
+Run the retry-policy scenario in sandbox mode through `/lumos`, then rerun with one worker unavailable.
 
 **Done when** the report:
 
@@ -33,7 +33,7 @@ and the run makes zero network calls and stops within the round budget.
 
 ### 3. Fixture scenario on Codex
 
-The same scenario and rerun through `$research-gandalf`, with the same done criteria.
+The same scenario and rerun through `$lumos`, with the same done criteria.
 
 ### 4. Live personal runs
 

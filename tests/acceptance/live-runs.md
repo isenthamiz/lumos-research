@@ -1,15 +1,17 @@
 # Live personal runs
 
+> These runs were recorded on 2026-12-13, before the project was renamed from Research Gandalf (`/research-gandalf`, `gandalf-*` workers) to Lumos. The commands below use the current names.
+
 One real technical-decision question on each host, in the personal environment: web search, `gh` and the current repository. Reports and transcripts stay in `.research/`, out of version control; this file records how the runs were made and what was checked.
 
 Question, run from this repository's root:
 
-> For Research Gandalf v0.2 session history and evidence retrieval, should we use SQLite with FTS5 or a plain JSON-file store?
+> For Lumos v0.2 session history and evidence retrieval, should we use SQLite with FTS5 or a plain JSON-file store?
 
 ## Claude Code (verified 2026-12-13, Claude Code 2.1.346)
 
 ```bash
-claude -p "/research-gandalf For Research Gandalf v0.2 session history and evidence retrieval, should we use SQLite with FTS5 or a plain JSON-file store?" \
+claude -p "/lumos For Lumos v0.2 session history and evidence retrieval, should we use SQLite with FTS5 or a plain JSON-file store?" \
   --output-format stream-json --verbose \
   --allowedTools "Read,Grep,Glob,Write,Edit,Agent,WebSearch,WebFetch,Bash(python3:*),Bash(gh:*),Bash(git:*)" > live.jsonl
 python3 tests/acceptance/audit_run.py claude --live live.jsonl
@@ -22,7 +24,7 @@ Four workers in parallel, then one targeted code follow-up: 2 of 3 rounds, 36 of
 ```bash
 codex exec --json --sandbox workspace-write \
   -c web_search='"live"' -c sandbox_workspace_write.network_access=true \
-  "\$research-gandalf For Research Gandalf v0.2 session history and evidence retrieval, should we use SQLite with FTS5 or a plain JSON-file store?" \
+  "\$lumos For Lumos v0.2 session history and evidence retrieval, should we use SQLite with FTS5 or a plain JSON-file store?" \
   < /dev/null > live.jsonl
 python3 tests/acceptance/audit_run.py codex --live live.jsonl
 ```
@@ -31,7 +33,7 @@ Four workers in parallel: 1 of 3 rounds, 12 supported records, `valid`. Codex re
 
 ## Checks
 
-- `audit_run.py --live` passes: the report validates, and only non-sandbox `gandalf-*` workers were dispatched.
+- `audit_run.py --live` passes: the report validates, and only non-sandbox `lumos-*` workers were dispatched.
 - The auditor lists every public query and URL. Reviewed by hand for both runs: none contains this repository's code, file contents or identifiers.
 - Each report's Method section states whether workers ran in parallel and which sources were unavailable.
 

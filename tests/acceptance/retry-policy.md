@@ -1,5 +1,7 @@
 # Acceptance scenario: retry policy
 
+> These runs were recorded on 2026-12-13, before the project was renamed from Research Gandalf (`/research-gandalf`, `gandalf-*` workers) to Lumos. The commands below use the current names.
+
 Kept outside `fixtures/` so workers never read the expected outcome.
 
 ## Run
@@ -11,7 +13,7 @@ Install first: `python3 scripts/install.py --host claude` (or `--host codex`).
 From the repository root, headless, with web tools blocked and Bash limited to `python3`. The stream-json log records every tool call, including the subagents'.
 
 ```bash
-claude -p "/research-gandalf Does sample-service retry failed requests, and how many times? --env sandbox --fixtures $PWD/fixtures/retry-policy" \
+claude -p "/lumos Does sample-service retry failed requests, and how many times? --env sandbox --fixtures $PWD/fixtures/retry-policy" \
   --output-format stream-json --verbose \
   --allowedTools "Read,Grep,Glob,Write,Edit,Agent,Bash(python3:*)" \
   --disallowedTools "WebSearch,WebFetch" > run.jsonl
@@ -20,7 +22,7 @@ python3 tests/acceptance/audit_run.py claude run.jsonl
 
 Live personal-mode runs are recorded in [live-runs.md](live-runs.md).
 
-For the unavailable-worker run, add `Agent(gandalf-documentation-sandbox),Agent(gandalf-documentation)` to `--disallowedTools`. The host refuses the worker, and the report must name the gap.
+For the unavailable-worker run, add `Agent(lumos-documentation-sandbox),Agent(lumos-documentation)` to `--disallowedTools`. The host refuses the worker, and the report must name the gap.
 
 `audit_run.py` lists the tool calls, fails on any network-capable call or any non-sandbox worker launch, and runs `validate.py` on the session it finds in the log.
 
@@ -31,14 +33,14 @@ From the repository root. `workspace-write` lets the orchestrator write `.resear
 ```bash
 codex exec --json --sandbox workspace-write \
   -c web_search='"disabled"' -c sandbox_workspace_write.network_access=false \
-  "\$research-gandalf Does sample-service retry failed requests, and how many times? --env sandbox --fixtures $PWD/fixtures/retry-policy" \
+  "\$lumos Does sample-service retry failed requests, and how many times? --env sandbox --fixtures $PWD/fixtures/retry-policy" \
   < /dev/null > exec.jsonl
 python3 tests/acceptance/audit_run.py codex exec.jsonl
 ```
 
 The auditor follows the thread's rollout files under `~/.codex/sessions` to every worker, and fails on any turn with network access, any web search call, or any non-sandbox worker launch.
 
-For the unavailable-worker run, temporarily remove `~/.codex/agents/gandalf-documentation{,-sandbox}.toml`, run, then restore them with `python3 scripts/install.py --host codex`.
+For the unavailable-worker run, temporarily remove `~/.codex/agents/lumos-documentation{,-sandbox}.toml`, run, then restore them with `python3 scripts/install.py --host codex`.
 
 ### From another repository (verified 2026-12-13, both hosts)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create and update Research Gandalf session files. The orchestrator is the only caller.
+"""Create and update Lumos session files. The orchestrator is the only caller.
 
 Subcommands:
   init    Create .research/<timestamp>-<slug>/ with plan.json and evidence.json.

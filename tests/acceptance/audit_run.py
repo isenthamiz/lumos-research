@@ -20,7 +20,7 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "skills" / "research-gandalf" / "scripts"))
+sys.path.insert(0, str(ROOT / "skills" / "lumos" / "scripts"))
 import validate  # noqa: E402
 
 NETWORK_COMMAND = re.compile(

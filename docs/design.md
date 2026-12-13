@@ -1,4 +1,4 @@
-# Research Gandalf: v0.1 design
+# Lumos: v0.1 design
 
 This document turns [PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md) into a concrete v0.1 architecture. The build order is in [roadmap.md](roadmap.md). It records decisions, not implementation status: check the files for what exists.
 
@@ -15,7 +15,7 @@ A run lives entirely inside one host. Research started in Claude Code uses Claud
 
 ```mermaid
 flowchart TD
-    U["/research-gandalf or $research-gandalf<br/>in any repo"] --> O["Orchestrator<br/>(main session)"]
+    U["/lumos or $lumos<br/>in any repo"] --> O["Orchestrator<br/>(main session)"]
     O -->|"plays"| P["Planner"]
     P --> S[".research/&lt;session&gt;/plan.json"]
     P --> D["Documentation"] & C["Code"] & A["Discussion"] & W["Web"]
@@ -52,7 +52,7 @@ Overridable per run: 4 concurrent workers, 3 rounds total (including the first),
 
 ### Evidence contract
 
-As in PROJECT_CONTEXT.md: one record per claim and source with `id`, `task`, `agent`, `claim`, `source`, `revision`, `excerpt`, `status`, `review`. A validator in `skills/research-gandalf/scripts/` checks the schema and that every ID cited in `report.md` resolves to a record with a resolvable source.
+As in PROJECT_CONTEXT.md: one record per claim and source with `id`, `task`, `agent`, `claim`, `source`, `revision`, `excerpt`, `status`, `review`. A validator in `skills/lumos/scripts/` checks the schema and that every ID cited in `report.md` resolves to a record with a resolvable source.
 
 ## Sources
 
@@ -69,7 +69,7 @@ Availability is checked at run time. An unreachable or unauthenticated source is
 
 Selected explicitly: `--env sandbox --fixtures <path>`. Zero network access is enforced by host configuration, not by instructions:
 
-- **Claude Code:** the orchestrator dispatches `gandalf-<worker>-sandbox` subagents, whose generated definitions allow only Read, Grep and Glob.
+- **Claude Code:** the orchestrator dispatches `lumos-<worker>-sandbox` subagents, whose generated definitions allow only Read, Grep and Glob.
 - **Codex:** subagents inherit the session's sandbox and cannot loosen it. Sandbox runs start Codex with `--sandbox workspace-write -c web_search='"disabled"'`; `workspace-write` keeps network access off while letting the orchestrator write `.research/` (`read-only` would block the session files). The `-sandbox` worker variants add the same instruction.
 
 ## Packaging and layout
@@ -78,14 +78,14 @@ One source of truth for shared instructions. Generated files carry a header nami
 
 ```text
 agents/                         # seven shared role briefs: the source of truth
-skills/research-gandalf/
+skills/lumos/
   SKILL.md                      # agentskills.io format: name and description only
   reference/worker-contract.md  # return format and rules every worker follows
   roles/                        # generated: briefs the orchestrator reads, incl. sequential fallback
   scripts/session.py            # init, plan, merge, review: the orchestrator's only writes
   scripts/validate.py           # plan, evidence and report checks, citation resolution
-hosts/claude/agents/            # generated: gandalf-<worker>[-sandbox].md
-hosts/codex/agents/             # generated: gandalf-<worker>[-sandbox].toml
+hosts/claude/agents/            # generated: lumos-<worker>[-sandbox].md
+hosts/codex/agents/             # generated: lumos-<worker>[-sandbox].toml
 scripts/build_wrappers.py       # repo-only: briefs -> host wrappers and roles/
 scripts/install.py              # links skill and agents into each host's directories
 fixtures/retry-policy/          # sandbox acceptance fixture
@@ -96,12 +96,12 @@ Wrappers live under `hosts/`, not `.claude/agents/` or `.codex/agents/`, so work
 
 | Host | Install | Invoke |
 | --- | --- | --- |
-| Claude Code | `scripts/install.py --host claude`: links into `~/.claude/skills` and `~/.claude/agents` | `/research-gandalf` |
-| Codex | `scripts/install.py --host codex`: links the skill into `~/.agents/skills`, copies agents into `~/.codex/agents` | `$research-gandalf` |
+| Claude Code | `scripts/install.py --host claude`: links into `~/.claude/skills` and `~/.claude/agents` | `/lumos` |
+| Codex | `scripts/install.py --host codex`: links the skill into `~/.agents/skills`, copies agents into `~/.codex/agents` | `$lumos` |
 
 Codex lists symlinked agent files but refuses to spawn them ("agent type is currently not available", codex-cli 0.171.0), so Codex agents are copied; rerun the installer after rebuilding wrappers. Codex workers are spawned with `fork_turns: "none"` so they start from their own brief instead of the orchestrator's history.
 
-A Claude Code plugin was dropped for v0.1: plugin skills are always namespaced (`/research-gandalf:research-gandalf`), and linking gives both hosts the same install path. A plugin can return when the skill is shared with others. The README documents only the installation and invocation actually tested on each host.
+A Claude Code plugin was dropped for v0.1: plugin skills are always namespaced (`/lumos:lumos`), and linking gives both hosts the same install path. A plugin can return when the skill is shared with others. The README documents only the installation and invocation actually tested on each host.
 
 ## Session output
 
@@ -120,10 +120,10 @@ The build order, done criteria and later milestones are in [roadmap.md](roadmap.
 | Shared instructions | Briefs once, wrappers generated | Hand-maintained per host: drift |
 | Environment | Personal; sandbox for tests | Work mode: needs internal MCP servers and leak controls not testable now |
 | Sources | Host tools plus `gh` | Dedicated APIs: keys and per-source code |
-| Trigger location | Any repo | research-gandalf only: loses the user's own code as evidence |
+| Trigger location | Any repo | This repo only: loses the user's own code as evidence |
 | Session storage | `.research/` at the repository root, excluded via `.git/info/exclude` | User-level directory: user preferred output next to the project |
 | Evidence writing | Workers return JSON; orchestrator writes | Workers write files: breaks sole-writer rule |
 | Verification | All excerpts checked; key and disputed sources re-opened | Re-open all: cost. Trust workers: fabricated quotes |
 | Worker model | Host's current model | Pinned cheaper models: deferred to v0.3 evaluation |
-| Skill name | `research-gandalf` | `research`: clashed with an existing personal skill |
-| Claude Code install | Links, same as Codex | Plugin: forces the `/research-gandalf:research-gandalf` prefix |
+| Skill name | `lumos` | `research`: clashed with an existing personal skill |
+| Claude Code install | Links, same as Codex | Plugin: forces the `/lumos:lumos` prefix |
