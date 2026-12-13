@@ -1,9 +1,9 @@
-# Research Gandalf
+# Lumos
 
 A research skill for Claude Code and Codex. Ask a technical question; it plans the research, runs documentation, code, discussion and web workers in parallel, checks their evidence, and writes a cited Markdown report with the evidence behind every conclusion.
 
 ```text
-/research-gandalf Should we use SQLite with FTS5 or a JSON-file store for session history?
+/lumos Should we use SQLite with FTS5 or a JSON-file store for session history?
 ```
 
 The answer comes first, then findings cited as `[EV-007]`, conflicts with their scope, unresolved questions and how the run went. Every cited ID resolves to an evidence record with its source, revision and a verbatim excerpt.
@@ -20,15 +20,15 @@ Tested on macOS with:
 ## Install
 
 ```bash
-git clone https://github.com/isenthamiz/research-gandalf.git
-cd research-gandalf
+git clone https://github.com/isenthamiz/lumos-research.git
+cd lumos-research
 python3 scripts/install.py            # both hosts; or --host claude / --host codex
 ```
 
 | Host | What gets installed |
 | --- | --- |
-| Claude Code | `~/.claude/skills/research-gandalf` and `~/.claude/agents/gandalf-*.md`, as links into the checkout |
-| Codex | `~/.agents/skills/research-gandalf` as a link; `~/.codex/agents/gandalf-*.toml` as copies |
+| Claude Code | `~/.claude/skills/lumos` and `~/.claude/agents/lumos-*.md`, as links into the checkout |
+| Codex | `~/.agents/skills/lumos` as a link; `~/.codex/agents/lumos-*.toml` as copies |
 
 The installer never overwrites a file it did not install. `--dry-run` shows what it would do; `--uninstall` removes only its own files. Start a new Claude Code or Codex session afterwards so it picks up the skill.
 
@@ -40,8 +40,8 @@ Open Claude Code or Codex in the repository your question is about (verified fro
 
 | Host | Invoke |
 | --- | --- |
-| Claude Code | `/research-gandalf <question>` |
-| Codex | `$research-gandalf <question>` |
+| Claude Code | `/lumos <question>` |
+| Codex | `$lumos <question>` |
 
 Verified runs used these invocations headless (`claude -p`, `codex exec`, below); the interactive commands are the same text typed into a session.
 
@@ -73,7 +73,7 @@ Each run writes a session at the root of the current repository (or in the curre
 `.research/` is added to the repository's local `.git/info/exclude`, so it never shows up in `git status` and no tracked file changes. Check a session at any time:
 
 ```bash
-python3 ~/.claude/skills/research-gandalf/scripts/validate.py .research/<session>   # or ~/.agents/skills/... with Codex only
+python3 ~/.claude/skills/lumos/scripts/validate.py .research/<session>   # or ~/.agents/skills/... with Codex only
 ```
 
 ### Running headless
@@ -81,12 +81,12 @@ python3 ~/.claude/skills/research-gandalf/scripts/validate.py .research/<session
 Both hosts can run research non-interactively. Pre-approve the tools workers need:
 
 ```bash
-claude -p "/research-gandalf <question>" \
+claude -p "/lumos <question>" \
   --allowedTools "Read,Grep,Glob,Write,Edit,Agent,WebSearch,WebFetch,Bash(python3:*),Bash(gh:*),Bash(git:*)"
 
 codex exec --sandbox workspace-write \
   -c web_search='"live"' -c sandbox_workspace_write.network_access=true \
-  "\$research-gandalf <question>" < /dev/null
+  "\$lumos <question>" < /dev/null
 ```
 
 ## Known limitations
@@ -111,4 +111,4 @@ python3 scripts/install.py            # refresh installed Codex copies
 python3 -m unittest discover tests    # includes the wrapper freshness check
 ```
 
-Role briefs in `agents/` are the source of truth; `hosts/` and `skills/research-gandalf/roles/` are generated. The acceptance scenarios and the exact commands used to verify each host are in [tests/acceptance/](tests/acceptance/): a sandbox fixture run with no network access ([retry-policy.md](tests/acceptance/retry-policy.md)) and live runs ([live-runs.md](tests/acceptance/live-runs.md)). `tests/acceptance/audit_run.py` audits a run's log on either host.
+Role briefs in `agents/` are the source of truth; `hosts/` and `skills/lumos/roles/` are generated. The acceptance scenarios and the exact commands used to verify each host are in [tests/acceptance/](tests/acceptance/): a sandbox fixture run with no network access ([retry-policy.md](tests/acceptance/retry-policy.md)) and live runs ([live-runs.md](tests/acceptance/live-runs.md)). `tests/acceptance/audit_run.py` audits a run's log on either host.

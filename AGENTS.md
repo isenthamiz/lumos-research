@@ -1,4 +1,4 @@
-# Research Gandalf contributor instructions
+# Lumos contributor instructions
 
 Read [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) before changing the workflow. Inspect the checkout for existing work and follow the user's current request. The design document describes planned behaviour. Verify implementation status in the files.
 
@@ -24,5 +24,5 @@ Check the changed workflow through its normal entry point where available. Confi
 
 ## Working in this checkout
 
-- Edit role briefs in `agents/` and the worker contract in `skills/research-gandalf/reference/`, then run `python3 scripts/build_wrappers.py`. Files under `hosts/` and `skills/research-gandalf/roles/` are generated. Rerun `python3 scripts/install.py --host codex` afterwards: Codex agents are installed as copies, not links.
+- Edit role briefs in `agents/` and the worker contract in `skills/lumos/reference/`, then run `python3 scripts/build_wrappers.py`. Files under `hosts/` and `skills/lumos/roles/` are generated. Rerun `python3 scripts/install.py --host codex` afterwards: Codex agents are installed as copies, not links.
 - Run `python3 -m unittest discover tests` before finishing; it includes the wrapper freshness check.

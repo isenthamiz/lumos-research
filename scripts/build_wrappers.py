@@ -2,9 +2,9 @@
 """Generate host wrappers and skill role copies from the shared briefs in agents/.
 
 Outputs (all generated, never edited by hand):
-  hosts/claude/agents/gandalf-<worker>[-sandbox].md   Claude Code subagents
-  hosts/codex/agents/gandalf-<worker>[-sandbox].toml  Codex subagents
-  skills/research-gandalf/roles/<role>.md             briefs the orchestrator reads
+  hosts/claude/agents/lumos-<worker>[-sandbox].md   Claude Code subagents
+  hosts/codex/agents/lumos-<worker>[-sandbox].toml  Codex subagents
+  skills/lumos/roles/<role>.md             briefs the orchestrator reads
 
 Usage: build_wrappers.py [--check]
 With --check, write nothing and exit 1 when any output is missing or stale.
@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BRIEFS = ROOT / "agents"
-SKILL = ROOT / "skills" / "research-gandalf"
+SKILL = ROOT / "skills" / "lumos"
 CONTRACT = SKILL / "reference" / "worker-contract.md"
 CLAUDE_OUT = ROOT / "hosts" / "claude" / "agents"
 CODEX_OUT = ROOT / "hosts" / "codex" / "agents"
@@ -101,12 +101,12 @@ def build():
             continue
         full = body.rstrip("\n") + "\n\n" + contract
         outputs[ROLES_OUT / f"{role}.md"] = generated_notice(source) + full
-        sources = f"{source} and skills/research-gandalf/reference/worker-contract.md"
-        base = f"Research Gandalf {role} worker. {meta['description']} Use only for assignments from the research-gandalf skill."
-        sandbox = f"Research Gandalf {role} worker for sandbox runs: local fixtures only, no network. Use only for sandbox assignments from the research-gandalf skill."
+        sources = f"{source} and skills/lumos/reference/worker-contract.md"
+        base = f"Lumos {role} worker. {meta['description']} Use only for assignments from the lumos skill."
+        sandbox = f"Lumos {role} worker for sandbox runs: local fixtures only, no network. Use only for sandbox assignments from the lumos skill."
         variants = (
-            (f"gandalf-{role}", base, meta["tools"], full),
-            (f"gandalf-{role}-sandbox", sandbox, SANDBOX_TOOLS, SANDBOX_PREAMBLE + full),
+            (f"lumos-{role}", base, meta["tools"], full),
+            (f"lumos-{role}-sandbox", sandbox, SANDBOX_TOOLS, SANDBOX_PREAMBLE + full),
         )
         for name, description, tools, text in variants:
             outputs[CLAUDE_OUT / f"{name}.md"] = claude_agent(name, description, tools, text, sources)

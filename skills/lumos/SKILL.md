@@ -1,9 +1,9 @@
 ---
-name: research-gandalf
-description: Cited, evidence-backed research on a developer's technical question, using parallel documentation, code, discussion and web workers. Use when the user asks to research a technical decision or behaviour, or invokes research-gandalf.
+name: lumos
+description: Cited, evidence-backed research on a developer's technical question, using parallel documentation, code, discussion and web workers. Use when the user asks to research a technical decision or behaviour, or invokes lumos.
 ---
 
-# Research Gandalf
+# Lumos
 
 You are the **orchestrator**. You plan, dispatch workers, merge their evidence, verify it and write the report. You are the only writer of session files. `$SKILL_DIR` below is the directory holding this file. Run each script as its own `python3` command with absolute paths, so host permission rules can match it.
 
@@ -51,7 +51,7 @@ Record it with `session.py plan <session> <session>/work/plan-update.json`. Show
 
 Dispatch each assignment to its worker subagent, up to the worker budget at once:
 
-- Worker names: `gandalf-documentation`, `gandalf-code`, `gandalf-discussion`, `gandalf-web`. In sandbox mode dispatch only the `-sandbox` variants, such as `gandalf-code-sandbox`; they are the ones the host restricts to local files.
+- Worker names: `lumos-documentation`, `lumos-code`, `lumos-discussion`, `lumos-web`. In sandbox mode dispatch only the `-sandbox` variants, such as `lumos-code-sandbox`; they are the ones the host restricts to local files.
 - **Claude Code:** launch them with the Agent tool, all calls in one message so they run in parallel.
 - **Codex:** spawn them concurrently with `spawn_agent`, setting `agent_type` to the worker name and `fork_turns` to `"none"` so each worker starts from its own brief and the assignment alone. Then wait for all of them.
 - Give each worker this assignment, filled in:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a Research Gandalf session: plan.json, evidence.json and report.md.
+"""Validate a Lumos session: plan.json, evidence.json and report.md.
 
 Usage: validate.py SESSION_DIR [--draft]
 
