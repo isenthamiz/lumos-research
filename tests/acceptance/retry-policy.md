@@ -4,15 +4,27 @@ Kept outside `fixtures/` so workers never read the expected outcome.
 
 ## Run
 
-From the repository root, in each host:
+Install first: `python3 scripts/install.py --host claude` (or `--host codex`).
 
-```text
-/research-gandalf Does sample-service retry failed requests, and how many times? --env sandbox --fixtures fixtures/retry-policy
+### Claude Code (verified 2026-12-13, Claude Code 2.1.346)
+
+From the repository root, headless, with web tools blocked and Bash limited to `python3`. The stream-json log records every tool call, including the subagents'.
+
+```bash
+claude -p "/research-gandalf Does sample-service retry failed requests, and how many times? --env sandbox --fixtures $PWD/fixtures/retry-policy" \
+  --output-format stream-json --verbose \
+  --allowedTools "Read,Grep,Glob,Write,Edit,Agent,Bash(python3:*)" \
+  --disallowedTools "WebSearch,WebFetch" > run.jsonl
+python3 tests/acceptance/audit_run.py run.jsonl
 ```
 
-(`$research-gandalf ...` in Codex, started with `codex --sandbox read-only -c web_search=disabled`.)
+For the unavailable-worker run, add `Agent(gandalf-documentation-sandbox),Agent(gandalf-documentation)` to `--disallowedTools`. The host refuses the worker, and the report must name the gap.
 
-Then rerun with one worker unavailable, for example by telling the orchestrator that the `documentation` worker is down.
+`audit_run.py` lists the tool calls, fails on any network-capable call or any non-sandbox worker launch, and runs `validate.py` on the session it finds in the log.
+
+### Codex
+
+Not yet verified (#3). Start Codex with `codex --sandbox read-only -c web_search=disabled` and invoke `$research-gandalf` with the same question and flags.
 
 ## Fixture
 

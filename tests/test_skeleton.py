@@ -133,6 +133,16 @@ class SessionFlowTests(unittest.TestCase):
         (self.session / "report.md").write_text(report)
         self.assertTrue(any("past the end" in e for e in validate.validate_session(self.session)))
 
+    def test_plan_updates_merge_sources_and_gaps(self):
+        first = self.write("p1.json", {"sources": {"code": "available", "documentation": "available"}})
+        second = self.write("p2.json", {"sources": {"documentation": "unavailable: refused"},
+                                        "gaps": [{"source": "documentation", "reason": "refused"}]})
+        for path in (first, second):
+            self.assertEqual(run(SCRIPTS / "session.py", "plan", str(self.session), str(path)).returncode, 0)
+        plan = json.loads((self.session / "plan.json").read_text())
+        self.assertEqual(plan["sources"], {"code": "available", "documentation": "unavailable: refused"})
+        self.assertEqual(len(plan["gaps"]), 1)
+
     def test_merge_refuses_rounds_beyond_budget(self):
         message = self.write("r4.json", {"agent": "code", "task": "x", "records": [], "gaps": []})
         out = run(SCRIPTS / "session.py", "merge", str(self.session), "--round", "4", str(message))
