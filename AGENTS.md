@@ -21,3 +21,8 @@ For a request to start v0.1, implement the research skill and seven fixed role b
 ## Before finishing
 
 Check the changed workflow through its normal entry point where available. Confirm that citations resolve, contradictory evidence is visible, missing sources yield a partial report and the review loop terminates. Report which hosts and scenarios were exercised and identify any that remain unverified. Keep changes scoped to the requested milestone.
+
+## Working in this checkout
+
+- Edit role briefs in `agents/` and the worker contract in `skills/research-gandalf/reference/`, then run `python3 scripts/build_wrappers.py`. Files under `hosts/` and `skills/research-gandalf/roles/` are generated.
+- Run `python3 -m unittest discover tests` before finishing; it includes the wrapper freshness check.

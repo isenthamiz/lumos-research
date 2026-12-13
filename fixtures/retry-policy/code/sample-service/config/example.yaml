@@ -1,0 +1,8 @@
+# Example configuration for sample-service 3.1
+# Copy to config.yaml and adjust for your deployment.
+retry:
+  max_attempts: 3
+  backoff_initial_ms: 200
+  backoff_multiplier: 2
+timeouts:
+  attempt_ms: 2000

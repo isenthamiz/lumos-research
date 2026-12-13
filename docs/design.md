@@ -69,35 +69,41 @@ Availability is checked at run time. An unreachable or unauthenticated source is
 
 Selected explicitly: `--env sandbox --fixtures <path>`. Zero network access is enforced by host configuration, not by instructions:
 
-- **Claude Code:** sandbox worker definitions allow only Read, Grep and Glob.
-- **Codex:** `web_search = "disabled"` and a sandbox without network access.
+- **Claude Code:** the orchestrator dispatches `gandalf-<worker>-sandbox` subagents, whose generated definitions allow only Read, Grep and Glob.
+- **Codex:** subagents inherit the session's sandbox and cannot loosen it, so sandbox runs start Codex with `--sandbox read-only -c web_search=disabled`. The `-sandbox` worker variants add the same instruction.
 
 ## Packaging and layout
 
-One source of truth for shared instructions. Host wrappers are generated, never edited by hand.
+One source of truth for shared instructions. Generated files carry a header naming their source and are rebuilt with `scripts/build_wrappers.py`; `--check` fails when they are stale.
 
 ```text
+agents/                         # seven shared role briefs: the source of truth
 skills/research-gandalf/
-  SKILL.md              # agentskills.io format: name, description only
-  scripts/              # ships with the skill: evidence validator, citation check
-agents/                 # seven shared role briefs (Markdown)
-scripts/build_wrappers.py   # repo-only: briefs -> host wrappers
-.claude-plugin/plugin.json  # Claude Code plugin manifest
-.claude/agents/*.md     # generated Claude Code subagents
-.codex/agents/*.toml    # generated Codex subagents (brief in developer_instructions)
-scripts/install_codex.*     # links skill into ~/.agents/skills, agents into ~/.codex/agents
+  SKILL.md                      # agentskills.io format: name and description only
+  reference/worker-contract.md  # return format and rules every worker follows
+  roles/                        # generated: briefs the orchestrator reads, incl. sequential fallback
+  scripts/session.py            # init, plan, merge, review: the orchestrator's only writes
+  scripts/validate.py           # plan, evidence and report checks, citation resolution
+hosts/claude/agents/            # generated: gandalf-<worker>[-sandbox].md
+hosts/codex/agents/             # generated: gandalf-<worker>[-sandbox].toml
+scripts/build_wrappers.py       # repo-only: briefs -> host wrappers and roles/
+scripts/install.py              # links skill and agents into each host's directories
+fixtures/retry-policy/          # sandbox acceptance fixture
+tests/                          # unit tests and the acceptance scenario description
 ```
+
+Wrappers live under `hosts/`, not `.claude/agents/` or `.codex/agents/`, so working inside this repository does not load a second, project-level copy of every worker.
 
 | Host | Install | Invoke |
 | --- | --- | --- |
-| Claude Code | Plugin from this repo (tested locally with `--plugin-dir`) | `/research-gandalf` |
-| Codex | Link script | `$research-gandalf` |
+| Claude Code | `scripts/install.py --host claude`: links into `~/.claude/skills` and `~/.claude/agents` | `/research-gandalf` |
+| Codex | `scripts/install.py --host codex`: links into `~/.agents/skills` and `~/.codex/agents` | `$research-gandalf` |
 
-The README documents only the installation and invocation actually tested on each host.
+A Claude Code plugin was dropped for v0.1: plugin skills are always namespaced (`/research-gandalf:research-gandalf`), and linking gives both hosts the same install path. A plugin can return when the skill is shared with others. The README documents only the installation and invocation actually tested on each host.
 
 ## Session output
 
-Research can be triggered from any repo. Output goes to `./.research/<timestamp>-<slug>/` in the current directory, containing `plan.json`, `evidence.json` and `report.md`. Inside a git repo the skill adds `.research/` to `.git/info/exclude`, so no tracked file changes. This repo also ignores `.research/` in its committed `.gitignore`. The final report path is printed at the end of a run.
+Research can be triggered from any repo. Output goes to `.research/<timestamp>-<slug>/` at the root of the current repository (or the current directory outside a repository), containing `plan.json`, `evidence.json` and `report.md`. Inside a git repo the skill adds `.research/` to `.git/info/exclude`, so no tracked file changes. This repo also ignores `.research/` in its committed `.gitignore`. The final report path is printed at the end of a run.
 
 ## Roadmap
 
@@ -113,8 +119,9 @@ The build order, done criteria and later milestones are in [roadmap.md](roadmap.
 | Environment | Personal; sandbox for tests | Work mode: needs internal MCP servers and leak controls not testable now |
 | Sources | Host tools plus `gh` | Dedicated APIs: keys and per-source code |
 | Trigger location | Any repo | research-gandalf only: loses the user's own code as evidence |
-| Session storage | `./.research/` excluded via `.git/info/exclude` | User-level directory: user preferred output next to the project |
+| Session storage | `.research/` at the repository root, excluded via `.git/info/exclude` | User-level directory: user preferred output next to the project |
 | Evidence writing | Workers return JSON; orchestrator writes | Workers write files: breaks sole-writer rule |
 | Verification | All excerpts checked; key and disputed sources re-opened | Re-open all: cost. Trust workers: fabricated quotes |
 | Worker model | Host's current model | Pinned cheaper models: deferred to v0.3 evaluation |
 | Skill name | `research-gandalf` | `research`: clashed with an existing personal skill |
+| Claude Code install | Links, same as Codex | Plugin: forces the `/research-gandalf:research-gandalf` prefix |
