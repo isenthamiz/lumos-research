@@ -1,6 +1,11 @@
 # Acceptance scenario: retry policy
 
-> These runs were recorded on 2026-12-13, before the project was renamed from Research Gandalf (`/research-gandalf`, `gandalf-*` workers) to Lumos. The commands below use the current names.
+> The runs dated below were first recorded on 2026-12-13 under the old name, Research Gandalf (`/research-gandalf`, `gandalf-*` workers). The commands use the current names.
+>
+> After the rename:
+> - **Claude Code:** re-verified on 2026-12-13 with `/lumos` on Claude Code 2.1.346. The audit passed, the session was `valid`, and the three `lumos-*-sandbox` workers ran in parallel in one round.
+> - **Codex:** not yet re-verified. The run loaded `$lumos` and created a session, then stopped on the account's usage limit.
+> - **Unavailable-worker and other-repository variants:** not rerun on either host.
 
 Kept outside `fixtures/` so workers never read the expected outcome.
 
