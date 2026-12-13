@@ -8,12 +8,12 @@ Fixed roles, JSON evidence, bounded review and cited reports, working in both Cl
 
 ### 1. Skeleton
 
-- `skills/research-gandalf/SKILL.md` with the shared workflow.
+- `skills/research-gandalf/SKILL.md` with the shared workflow, and the worker contract.
 - Seven role briefs in `agents/`.
-- Evidence schema and validator in `skills/research-gandalf/scripts/`, including the citation-resolution check.
-- `scripts/build_wrappers.py` generating `.claude/agents/*.md` and `.codex/agents/*.toml`.
-- Claude Code plugin manifest and Codex link script.
-- Retry-policy fixtures.
+- `session.py` (init, plan, merge, review) and `validate.py` (schema and citation resolution) in `skills/research-gandalf/scripts/`.
+- `scripts/build_wrappers.py` generating `hosts/claude/agents/`, `hosts/codex/agents/` and the skill's `roles/`.
+- `scripts/install.py` linking the skill and agents into both hosts.
+- Retry-policy fixtures and unit tests.
 
 **Done when** the generator produces wrappers for both hosts from the briefs, and the validator accepts the sample record in PROJECT_CONTEXT.md and rejects malformed ones.
 
