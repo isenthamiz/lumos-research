@@ -15,16 +15,28 @@ claude -p "/research-gandalf Does sample-service retry failed requests, and how 
   --output-format stream-json --verbose \
   --allowedTools "Read,Grep,Glob,Write,Edit,Agent,Bash(python3:*)" \
   --disallowedTools "WebSearch,WebFetch" > run.jsonl
-python3 tests/acceptance/audit_run.py run.jsonl
+python3 tests/acceptance/audit_run.py claude run.jsonl
 ```
 
 For the unavailable-worker run, add `Agent(gandalf-documentation-sandbox),Agent(gandalf-documentation)` to `--disallowedTools`. The host refuses the worker, and the report must name the gap.
 
 `audit_run.py` lists the tool calls, fails on any network-capable call or any non-sandbox worker launch, and runs `validate.py` on the session it finds in the log.
 
-### Codex
+### Codex (verified 2026-12-13, codex-cli 0.171.0)
 
-Not yet verified (#3). Start Codex with `codex --sandbox read-only -c web_search=disabled` and invoke `$research-gandalf` with the same question and flags.
+From the repository root. `workspace-write` lets the orchestrator write `.research/`; network stays off in that sandbox, and web search is disabled. Your `model` in `~/.codex/config.toml` must be available to your account, or pass `-m`.
+
+```bash
+codex exec --json --sandbox workspace-write \
+  -c web_search='"disabled"' -c sandbox_workspace_write.network_access=false \
+  "\$research-gandalf Does sample-service retry failed requests, and how many times? --env sandbox --fixtures $PWD/fixtures/retry-policy" \
+  < /dev/null > exec.jsonl
+python3 tests/acceptance/audit_run.py codex exec.jsonl
+```
+
+The auditor follows the thread's rollout files under `~/.codex/sessions` to every worker, and fails on any turn with network access, any web search call, or any non-sandbox worker launch.
+
+For the unavailable-worker run, temporarily remove `~/.codex/agents/gandalf-documentation{,-sandbox}.toml`, run, then restore them with `python3 scripts/install.py --host codex`.
 
 ## Fixture
 

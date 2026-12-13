@@ -191,11 +191,27 @@ class InstallTests(unittest.TestCase):
         skill = self.home / ".claude/skills/research-gandalf"
         self.assertEqual(skill.resolve(), install.SKILL)
         self.assertTrue((self.home / ".agents/skills/research-gandalf/SKILL.md").exists())
-        self.assertTrue((self.home / ".codex/agents/gandalf-code.toml").is_symlink())
+        codex_agent = self.home / ".codex/agents/gandalf-code.toml"
+        self.assertTrue(codex_agent.is_file() and not codex_agent.is_symlink())  # Codex cannot spawn symlinked agents
+        self.assertTrue((self.home / ".claude/agents/gandalf-code.md").is_symlink())
         self.assertEqual(self.call(), 0)  # idempotent
         self.assertEqual(self.call("--uninstall"), 0)
         self.assertFalse(skill.exists() or skill.is_symlink())
         self.assertEqual(list((self.home / ".claude/agents").iterdir()), [])
+
+    def test_refreshes_stale_codex_copies(self):
+        self.assertEqual(self.call("--host", "codex"), 0)
+        copy = self.home / ".codex/agents/gandalf-web.toml"
+        copy.write_text(copy.read_text().splitlines()[0] + "\nname = \"old\"\n")
+        self.assertEqual(self.call("--host", "codex"), 0)
+        self.assertEqual(copy.read_bytes(), (install.AGENT_SOURCE["codex"] / "gandalf-web.toml").read_bytes())
+
+    def test_refuses_foreign_codex_agent(self):
+        foreign = self.home / ".codex/agents/gandalf-web.toml"
+        foreign.parent.mkdir(parents=True)
+        foreign.write_text('name = "gandalf-web"\n')
+        self.assertEqual(self.call("--host", "codex"), 1)
+        self.assertEqual(foreign.read_text(), 'name = "gandalf-web"\n')
 
     def test_refuses_to_replace_foreign_files(self):
         foreign = self.home / ".claude/skills/research-gandalf"

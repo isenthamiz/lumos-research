@@ -70,7 +70,7 @@ Availability is checked at run time. An unreachable or unauthenticated source is
 Selected explicitly: `--env sandbox --fixtures <path>`. Zero network access is enforced by host configuration, not by instructions:
 
 - **Claude Code:** the orchestrator dispatches `gandalf-<worker>-sandbox` subagents, whose generated definitions allow only Read, Grep and Glob.
-- **Codex:** subagents inherit the session's sandbox and cannot loosen it, so sandbox runs start Codex with `--sandbox read-only -c web_search=disabled`. The `-sandbox` worker variants add the same instruction.
+- **Codex:** subagents inherit the session's sandbox and cannot loosen it. Sandbox runs start Codex with `--sandbox workspace-write -c web_search='"disabled"'`; `workspace-write` keeps network access off while letting the orchestrator write `.research/` (`read-only` would block the session files). The `-sandbox` worker variants add the same instruction.
 
 ## Packaging and layout
 
@@ -97,7 +97,9 @@ Wrappers live under `hosts/`, not `.claude/agents/` or `.codex/agents/`, so work
 | Host | Install | Invoke |
 | --- | --- | --- |
 | Claude Code | `scripts/install.py --host claude`: links into `~/.claude/skills` and `~/.claude/agents` | `/research-gandalf` |
-| Codex | `scripts/install.py --host codex`: links into `~/.agents/skills` and `~/.codex/agents` | `$research-gandalf` |
+| Codex | `scripts/install.py --host codex`: links the skill into `~/.agents/skills`, copies agents into `~/.codex/agents` | `$research-gandalf` |
+
+Codex lists symlinked agent files but refuses to spawn them ("agent type is currently not available", codex-cli 0.171.0), so Codex agents are copied; rerun the installer after rebuilding wrappers. Codex workers are spawned with `fork_turns: "none"` so they start from their own brief instead of the orchestrator's history.
 
 A Claude Code plugin was dropped for v0.1: plugin skills are always namespaced (`/research-gandalf:research-gandalf`), and linking gives both hosts the same install path. A plugin can return when the skill is shared with others. The README documents only the installation and invocation actually tested on each host.
 

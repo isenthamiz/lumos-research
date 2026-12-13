@@ -53,7 +53,7 @@ Dispatch each assignment to its worker subagent, up to the worker budget at once
 
 - Worker names: `gandalf-documentation`, `gandalf-code`, `gandalf-discussion`, `gandalf-web`. In sandbox mode dispatch only the `-sandbox` variants, such as `gandalf-code-sandbox`; they are the ones the host restricts to local files.
 - **Claude Code:** launch them with the Agent tool, all calls in one message so they run in parallel.
-- **Codex:** spawn the named subagents concurrently and wait for all of them.
+- **Codex:** spawn them concurrently with `spawn_agent`, setting `agent_type` to the worker name and `fork_turns` to `"none"` so each worker starts from its own brief and the assignment alone. Then wait for all of them.
 - Give each worker this assignment, filled in:
 
   ```text
