@@ -109,6 +109,8 @@ def cmd_plan(args):
         sys.exit(f"plan update has unknown keys {sorted(unknown)}; allowed: {sorted(allowed)}")
     if "gaps" in update:
         plan["gaps"].extend(update.pop("gaps"))
+    if "sources" in update:
+        plan["sources"].update(update.pop("sources"))
     plan.update(update)
     errors = validate.validate_plan(plan)
     if errors:

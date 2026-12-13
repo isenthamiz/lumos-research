@@ -5,7 +5,7 @@ description: Cited, evidence-backed research on a developer's technical question
 
 # Research Gandalf
 
-You are the **orchestrator**. You plan, dispatch workers, merge their evidence, verify it and write the report. You are the only writer of session files. `$SKILL_DIR` below is the directory holding this file; run its scripts with `python3`.
+You are the **orchestrator**. You plan, dispatch workers, merge their evidence, verify it and write the report. You are the only writer of session files. `$SKILL_DIR` below is the directory holding this file. Run each script as its own `python3` command with absolute paths, so host permission rules can match it.
 
 Role briefs live in `$SKILL_DIR/roles/`. Read `planner.md`, `verifier.md` and `report-writer.md` when you reach those steps; you play those roles yourself.
 
@@ -51,7 +51,7 @@ Record it with `session.py plan <session> <session>/work/plan-update.json`. Show
 
 Dispatch each assignment to its worker subagent, up to the worker budget at once:
 
-- Worker names: `gandalf-documentation`, `gandalf-code`, `gandalf-discussion`, `gandalf-web`. In sandbox mode use the `-sandbox` variant, such as `gandalf-code-sandbox`.
+- Worker names: `gandalf-documentation`, `gandalf-code`, `gandalf-discussion`, `gandalf-web`. In sandbox mode dispatch only the `-sandbox` variants, such as `gandalf-code-sandbox`; they are the ones the host restricts to local files.
 - **Claude Code:** launch them with the Agent tool, all calls in one message so they run in parallel.
 - **Codex:** spawn the named subagents concurrently and wait for all of them.
 - Give each worker this assignment, filled in:
@@ -66,7 +66,7 @@ Dispatch each assignment to its worker subagent, up to the worker budget at once
   fetch budget: <share of the remaining fetch budget>
   ```
 
-When subagents are unavailable, run the assignments yourself one after another, reading `roles/<worker>.md` for each, and set `"execution": "sequential"` with another `plan` update.
+When the host cannot run subagents at all, run every assignment yourself one after another, reading `roles/<worker>.md` for each, and set `"execution": "sequential"` with another `plan` update.
 
 Save each worker's final message to `<session>/work/r<round>-<worker>-<task>.md`, then merge them in one call:
 
@@ -74,7 +74,7 @@ Save each worker's final message to `<session>/work/r<round>-<worker>-<task>.md`
 python3 $SKILL_DIR/scripts/session.py merge <session> --round <round> <session>/work/r<round>-*.md
 ```
 
-A worker that fails, times out or is unavailable becomes a gap: record it with a `plan` update holding `{"gaps": [{"source": "<worker>", "reason": "..."}]}` and continue with the evidence you have.
+A single worker that fails, times out or is refused while others run becomes a **gap**: record it with a `plan` update holding `{"gaps": [{"source": "<worker>", "reason": "..."}]}`, mark it unavailable in `sources`, and continue with the other workers' evidence. Its assignment stays unanswered in this run; the report names the gap rather than filling it with another worker or with your own reading.
 
 ## 4. Verify
 
