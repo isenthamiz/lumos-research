@@ -18,6 +18,8 @@ claude -p "/research-gandalf Does sample-service retry failed requests, and how 
 python3 tests/acceptance/audit_run.py claude run.jsonl
 ```
 
+Live personal-mode runs are recorded in [live-runs.md](live-runs.md).
+
 For the unavailable-worker run, add `Agent(gandalf-documentation-sandbox),Agent(gandalf-documentation)` to `--disallowedTools`. The host refuses the worker, and the report must name the gap.
 
 `audit_run.py` lists the tool calls, fails on any network-capable call or any non-sandbox worker launch, and runs `validate.py` on the session it finds in the log.
@@ -37,6 +39,10 @@ python3 tests/acceptance/audit_run.py codex exec.jsonl
 The auditor follows the thread's rollout files under `~/.codex/sessions` to every worker, and fails on any turn with network access, any web search call, or any non-sandbox worker launch.
 
 For the unavailable-worker run, temporarily remove `~/.codex/agents/gandalf-documentation{,-sandbox}.toml`, run, then restore them with `python3 scripts/install.py --host codex`.
+
+### From another repository (verified 2026-12-13, both hosts)
+
+The same commands, run from a fresh git repository outside this checkout, with an absolute `--fixtures` path and `--session <that repo>/.research/<session>` passed to the auditor. Both hosts loaded the installed skill, both audits passed, the session landed in that repository's `.research/`, and `.research/` was added to its `.git/info/exclude`, leaving `git status` clean.
 
 ## Fixture
 

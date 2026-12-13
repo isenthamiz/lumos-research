@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit a sandbox acceptance run on Claude Code or Codex.
+"""Audit an acceptance run on Claude Code or Codex (sandbox by default, --live for personal mode).
 
 Usage:
   audit_run.py claude LOG.jsonl                    # claude -p ... --output-format stream-json --verbose
@@ -28,11 +28,14 @@ NETWORK_COMMAND = re.compile(
     r"|import\s+(urllib|requests|http)|\bfetch\(|https?://"
 )
 QUOTED_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
+CODEX_WEB_RE = re.compile(r"""\b(q|ref_id)\s*:\s*["'`]((?:https?://|[^"'`]*\s)[^"'`]*)["'`]""")
 SESSION_RE = re.compile(r"(\.research/\d{8}-\d{6}-[a-z0-9-]+)")
 
 
 class Run:
-    def __init__(self):
+    def __init__(self, live=False):
+        self.live = live
+        self.queries = []    # (caller, public web query or URL) for leak review
         self.calls = []      # (caller, tool name, command or path text)
         self.agents = []     # worker types launched
         self.problems = []
@@ -40,19 +43,27 @@ class Run:
 
     def command(self, caller, name, text):
         self.calls.append((caller, name, text))
-        if NETWORK_COMMAND.search(QUOTED_RE.sub('""', text)):
+        if self.live:
+            if re.search(r"(?<![\w\\])gh\s+(search|api)", text):
+                self.queries.append((caller, text[:160]))
+            if "web__run" in text:  # Codex web tool inside its exec runner
+                for match in CODEX_WEB_RE.finditer(text):
+                    self.queries.append((caller, match.group(2)))
+        elif NETWORK_COMMAND.search(QUOTED_RE.sub('""', text)):
             self.problems.append(f"network-capable command by {caller}: {text[:120]}")
         if self.session_hint is None and (m := SESSION_RE.search(text)):
             self.session_hint = m.group(1)
 
     def launch(self, agent):
         self.agents.append(agent)
-        if not agent.endswith("-sandbox"):
+        if self.live and agent.endswith("-sandbox"):
+            self.problems.append(f"live run dispatched sandbox worker {agent}")
+        if not self.live and not agent.endswith("-sandbox"):
             self.problems.append(f"sandbox run dispatched non-sandbox worker {agent}")
 
 
-def read_claude(log_path, fixtures):
-    run = Run()
+def read_claude(log_path, fixtures, live=False):
+    run = Run(live)
     with open(log_path, encoding="utf-8") as handle:
         for line in handle:
             try:
@@ -67,7 +78,10 @@ def read_claude(log_path, fixtures):
                     continue
                 name, tool_input = block.get("name"), block.get("input", {})
                 if name in ("WebSearch", "WebFetch"):
-                    run.problems.append(f"network tool {name} by {caller}")
+                    if live:
+                        run.queries.append((caller, tool_input.get("query") or tool_input.get("url", "")))
+                    else:
+                        run.problems.append(f"network tool {name} by {caller}")
                 if name == "Bash":
                     run.command(caller, name, tool_input.get("command", ""))
                     continue
@@ -75,7 +89,7 @@ def read_claude(log_path, fixtures):
                     run.launch(tool_input.get("subagent_type", "?"))
                 path = tool_input.get("file_path") or tool_input.get("path") or ""
                 run.calls.append((caller, name, path))
-                if caller == "worker" and name in ("Read", "Grep", "Glob") and path:
+                if not live and caller == "worker" and name in ("Read", "Grep", "Glob") and path:
                     if not Path(path).resolve().is_relative_to(fixtures):
                         run.problems.append(f"worker {name} outside fixtures: {path}")
     return run
@@ -93,8 +107,8 @@ def _rollouts(sessions_dir):
     return found
 
 
-def read_codex(exec_log, sessions_dir):
-    run = Run()
+def read_codex(exec_log, sessions_dir, live=False):
+    run = Run(live)
     with open(exec_log, encoding="utf-8") as handle:
         thread = json.loads(handle.readline()).get("thread_id")
     rollouts = _rollouts(sessions_dir)
@@ -119,14 +133,18 @@ def read_codex(exec_log, sessions_dir):
                     own = True
                 if not own:
                     continue
-                if kind == "turn_context":
+                if kind == "turn_context" and not live:
                     policy = payload.get("sandbox_policy") or {}
                     if policy.get("type") == "danger-full-access" or policy.get("network_access"):
                         run.problems.append(f"{caller} turn ran with network access: {policy}")
                 if kind != "response_item":
                     continue
                 if ptype == "web_search_call":
-                    run.problems.append(f"web search by {caller}")
+                    if live:
+                        action = payload.get("action") or {}
+                        run.queries.append((caller, action.get("query") or action.get("url") or json.dumps(action)[:160]))
+                    else:
+                        run.problems.append(f"web search by {caller}")
                 elif ptype == "function_call" and payload.get("name") == "spawn_agent":
                     args = json.loads(payload.get("arguments") or "{}")
                     run.launch(args.get("agent_type", "default"))
@@ -143,16 +161,24 @@ def main(argv=None):
     parser.add_argument("log")
     parser.add_argument("--session", help="session directory; found in the log when omitted")
     parser.add_argument("--fixtures", default=str(ROOT / "fixtures" / "retry-policy"))
+    parser.add_argument("--live", action="store_true", help="personal-mode run: list web queries instead of failing on network use")
     parser.add_argument("--sessions", default=str(Path.home() / ".codex" / "sessions"), help="Codex rollout directory")
     args = parser.parse_args(argv)
 
     fixtures = Path(args.fixtures).resolve()
-    run = read_claude(args.log, fixtures) if args.host == "claude" else read_codex(args.log, args.sessions)
+    if args.host == "claude":
+        run = read_claude(args.log, fixtures, args.live)
+    else:
+        run = read_codex(args.log, args.sessions, args.live)
 
     print("tool calls:")
     for (caller, name), count in sorted(Counter((c, n) for c, n, _ in run.calls).items()):
         print(f"  {caller:30} {name:14} {count}")
     print(f"workers launched: {', '.join(run.agents) or 'none'}")
+    if args.live:
+        print(f"public queries ({len(run.queries)}), review for leaked repository code or identifiers:")
+        for caller, query in run.queries:
+            print(f"  {caller:30} {query}")
 
     session = Path(args.session) if args.session else (Path(run.session_hint) if run.session_hint else None)
     if session is None:
