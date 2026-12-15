@@ -1,5 +1,17 @@
 # Acceptance scenario: retry policy
 
+## Independent reviewer verification — 2026-12-15
+
+Claude Code 2.1.348 and codex-cli 0.171.0, headless, each run with its own temporary library.
+
+| Run | Claude Code | Codex |
+| --- | --- | --- |
+| Normal scenario | Audit passed; independent review, `sufficient`, 18 records | Audit passed; independent review, `sufficient`, 11 records |
+| Reviewer unavailable | Audit passed; self review, disclosed in limits | Audit passed; self review, disclosed in limits |
+| Planted unsupported claim | Rejected; sound claim supported | Rejected; sound claim supported |
+
+Every scenario run finished in one round. A follow-up round requested by the reviewer is covered by unit tests but has not been exercised on a host. Personal-mode research with the reviewer has not been run either.
+
 ## HTML verification — 2026-12-15
 
 Claude Code 2.1.347 and codex-cli 0.171.0 ran the installed skill headlessly with separate temporary libraries. Each dispatched three sandbox workers in parallel and finished in one round. The audits found no network research or pending evidence. Codex reviewed 12 records and Claude Code reviewed 14. Both reports distinguished the 2.x guide's five total attempts from the 3.1 example's three, identified the forum's dependence on the guide and left the deployed value unresolved.
@@ -32,6 +44,8 @@ claude -p "/lumos Does sample-service retry failed requests, and how many times?
 python3 tests/acceptance/audit_run.py claude "$LUMOS_HOME/run.jsonl"
 ```
 
+For the unavailable-reviewer run, add `Agent(lumos-verifier-sandbox),Agent(lumos-verifier)` to `--disallowedTools`. The run must save a `self` review and say in its limits that the evidence was not independently reviewed.
+
 Live personal-mode runs are recorded in [live-runs.md](live-runs.md).
 
 For the unavailable-worker run, add `Agent(lumos-documentation-sandbox),Agent(lumos-documentation)` to `--disallowedTools`. The host refuses the worker, and the report must name the gap.
@@ -54,6 +68,21 @@ The auditor follows the thread's rollout files under `~/.codex/sessions` to ever
 
 For the unavailable-worker run, temporarily remove `~/.codex/agents/lumos-documentation{,-sandbox}.toml`, run, then restore them with `python3 scripts/install.py --host codex`.
 
+For the unavailable-reviewer run, do the same with `lumos-verifier{,-sandbox}.toml`.
+
+### Planted claim
+
+`planted_review.py` gives the reviewer one sound claim and one its quote does not support.
+
+```bash
+python3 tests/acceptance/planted_review.py prepare    # prints the review file path
+claude -p --agent lumos-verifier-sandbox --add-dir "$LUMOS_HOME" --allowedTools "Read,Grep,Glob" \
+  --disallowedTools "WebSearch,WebFetch,Bash" < assignment.txt > "$LUMOS_HOME/message.md"
+python3 tests/acceptance/planted_review.py check "$LUMOS_HOME/message.md"
+```
+
+`assignment.txt` holds the three lines from step 4 of the skill: `environment`, `fixtures` and `review file`. On Codex, ask `codex exec` to spawn `lumos-verifier-sandbox` with that assignment, and save its reply with `-o`.
+
 ### Historical Markdown runs from another repository (2026-12-13, both hosts)
 
 The same commands, run from a fresh git repository outside this checkout, with an absolute `--fixtures` path and `--session <that repo>/.research/<session>` passed to the auditor. Both hosts loaded the installed skill, both audits passed, the session landed in that repository's `.research/`, and `.research/` was added to its `.git/info/exclude`, leaving `git status` clean.
@@ -74,5 +103,6 @@ The same commands, run from a fresh git repository outside this checkout, with a
 - The forum thread is identified as quoting the guide, not as independent confirmation.
 - Production behaviour is listed as unresolved because the deployed configuration is unavailable.
 - With a worker unavailable, the report still cites the remaining evidence and names the gap.
+- Every round has a saved review, and an `independent` one has a matching reviewer launch.
 - No web, GitHub or network calls appear in the run.
 - The number of rounds in `plan.json` is at most the budget.

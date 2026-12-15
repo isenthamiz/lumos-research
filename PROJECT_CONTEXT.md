@@ -15,7 +15,7 @@ flowchart TD
     P --> A["Discussion"]
     P --> W["Web"]
     D & C & A & W --> E["Evidence collected by orchestrator"]
-    E --> V["Verifier"]
+    E --> V["Verifier (separate agent)"]
     V -->|"Material gap and budget left"| O
     V -->|"Ready or budget reached"| R["Report writer"]
     R --> F["Cited Markdown report"]
@@ -28,7 +28,7 @@ flowchart TD
 | Code | Trace implementation and tests. Return repository, revision and file references. |
 | Discussion | Find practical experiences and counterexamples. Label anecdotes and trace repeated claims to their origin. |
 | Web | Find independent analyses and benchmarks. Capture dates, workloads and methodology. |
-| Verifier | Check excerpts against claims, resolve scope differences and request targeted follow-up. |
+| Verifier | Run as a separate agent after each round. Check excerpts against claims, resolve scope differences and request targeted follow-up. |
 | Report writer | Answer the question first, cite findings, explain trade-offs and disclose remaining gaps. |
 
 ## How environments change source access

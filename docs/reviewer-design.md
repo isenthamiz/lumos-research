@@ -1,6 +1,6 @@
 # Independent reviewer: design
 
-Status: proposed, awaiting approval. Nothing here is implemented.
+Status: implemented. Host runs are recorded in [retry-policy.md](../tests/acceptance/retry-policy.md).
 
 ## Why
 
@@ -23,7 +23,7 @@ The existing limits stay as they are: 4 workers at once, 3 rounds, 40 fetches.
 ## How a run changes
 
 1. Workers gather evidence and the orchestrator merges it, as today.
-2. `session.py packet` writes a review file containing the question, the decision, each subquestion with its evidence requirement, the new records and any open gaps from the previous review. It contains no draft answer and no orchestrator opinion.
+2. `session.py packet` writes a review file containing the question, the decision, each subquestion with its evidence requirement, the new records, earlier records with their decisions, and any open gaps from the previous review. It contains no draft answer and no orchestrator opinion.
 3. The orchestrator starts one reviewer, `lumos-verifier`, and gives it only that file's path.
 4. The reviewer opens the sources and returns its decisions, the missing facts and a verdict.
 5. `session.py review` checks and saves the result.
@@ -67,7 +67,10 @@ The reviewer returns:
 
 - The reviewer writes no files and adds no evidence. The orchestrator remains the only writer.
 - The orchestrator cannot change a decision. If it disagrees, it can send a record back once with the source location. The second decision is final.
-- `session.py review` refuses a result that leaves a record undecided, names an unknown record, or says `needs_follow_up` without a gap.
+- `session.py review` refuses a result that leaves a record undecided, names an unknown record, says `needs_follow_up` without a gap, or says `sufficient` with one.
+- Evidence cannot be added to a round that has been reviewed. A later round needs a `needs_follow_up` verdict.
+- An unknown that no available source can settle does not trigger another round. It goes in the report's limits.
+- `session.py publish` refuses an article that hides an open gap or a self review.
 - If the reviewer fails, retry once. If it fails again, the orchestrator reviews using the same brief, and the report's limits say the evidence was not independently reviewed.
 
 ## What is saved for comparison
