@@ -11,7 +11,7 @@ Role briefs live in `$SKILL_DIR/roles/`. Read `planner.md`, `verifier.md` and `r
 
 ## Arguments
 
-The user's text is the question, plus optional flags:
+Handle `pin <report-id>` and `unpin <report-id>` first. Run `python3 $SKILL_DIR/scripts/session.py <pin|unpin> <report-id>`, confirm the result and stop. Otherwise separate the original question from flags and private instructions:
 
 | Flag | Meaning | Default |
 | --- | --- | --- |
@@ -25,7 +25,22 @@ The user's text is the question, plus optional flags:
 python3 $SKILL_DIR/scripts/session.py init --question "<question>" --env <env> [--fixtures <dir>] [budget flags]
 ```
 
-It prints the session directory (`.research/<timestamp>-<slug>/` at the repository root, or the current directory outside a repository) and keeps `.research/` out of git through the local exclude file. Keep scratch files under `<session>/work/`.
+It prints a private directory under `~/.lumos/report/<env>/`. Use the printed absolute path. Keep scratch files under its existing `work/` folder. If blocked request write access for the library. Never fall back to the repository.
+
+## Chat progress throughout the run
+
+Call `python3 $SKILL_DIR/scripts/session.py progress <session> <stage> <active-count>` immediately after init and at updates. Immediately after each progress command, send a visible assistant text message before the next tool call. A tool result alone is invisible in some hosts. Include its elapsed time, stage, running subagent count and any usage lines or threshold warnings. Example:
+
+> Researching · 01:23 elapsed · 2 agents active
+>
+> - Documentation — Assigned to check retry limits for each release.
+> - Code — Found the example configuration. Checking its revision.
+
+Use actual observations from this run. Account usage change can include other sessions. Never estimate cost or percentage complete. Do not pause on a usage warning.
+
+- Send snapshots at planning, dispatch, meaningful milestones, failures, verification, each targeted follow-up, writing and completion. Group concurrent events. During long waits use 60-second timed waits and refresh when supported. Otherwise update at the next observable event.
+- Track each assignment by round, task and worker. Show a compact list of worker name, state and latest reported action. Label fallback activity "Assigned" with the actual task. Never infer activity. Remove each terminal assignment once. Count only outstanding dispatched subagents. Sequential execution shows zero and the current brief.
+- On cancellation or terminal failure run `python3 $SKILL_DIR/scripts/session.py stop <session> cancelled` or use `failed`. Report the reason and preserve diagnostics. Do not publish without citable evidence.
 
 In **sandbox** mode, your own tool use follows the same rule as the workers: read files under the fixtures directory and the session, run the scripts, and make no web, GitHub or network calls.
 
@@ -45,7 +60,7 @@ Follow `roles/planner.md`. Write the result to `<session>/work/plan-update.json`
 }
 ```
 
-Record it with `session.py plan <session> <session>/work/plan-update.json`. Show the user the decision and assignments in a short list. With `--confirm`, wait for approval; otherwise continue.
+Record it with `session.py plan <session> <session>/work/plan-update.json`. Send the user a short text message listing the decision and assignments before dispatch. With `--confirm`, wait for approval; otherwise continue.
 
 ## 3. Gather
 
@@ -53,7 +68,7 @@ Dispatch each assignment to its worker subagent, up to the worker budget at once
 
 - Worker names: `lumos-documentation`, `lumos-code`, `lumos-discussion`, `lumos-web`. In sandbox mode dispatch only the `-sandbox` variants, such as `lumos-code-sandbox`; they are the ones the host restricts to local files.
 - **Claude Code:** launch them with the Agent tool, all calls in one message so they run in parallel.
-- **Codex:** spawn them concurrently with `spawn_agent`, setting `agent_type` to the worker name and `fork_turns` to `"none"` so each worker starts from its own brief and the assignment alone. Then wait for all of them.
+- **Codex:** spawn them concurrently with `spawn_agent`, setting `agent_type` to the worker name and `fork_turns` to `"none"` so each worker starts from its own brief and the assignment alone. Then wait in 60-second intervals where possible, accounting for each returned agent.
 - Give each worker this assignment, filled in:
 
   ```text
@@ -86,10 +101,11 @@ Start another round (back to step 3, assigning only the material gaps the verifi
 
 ## 6. Report
 
-Follow `roles/report-writer.md` and write `<session>/report.md`. Then run:
+Follow `roles/report-writer.md` and prepare `<session>/work/article.json`. Run:
 
 ```bash
+python3 $SKILL_DIR/scripts/session.py publish <session> --open
 python3 $SKILL_DIR/scripts/validate.py <session>
 ```
 
-Fix every error it reports and rerun until it prints `valid`. Finish by telling the user the direct answer in two or three sentences and the path to `report.md`.
+Omit `--open` in headless mode. If publication fails before writing the HTML, repair the input and retry at most twice. Stop on exhaustion. Never republish a completed session. Surface any archive warning. Run the final progress command with stage Complete and zero active agents. Finish with a two- or three-sentence answer, coverage gaps, completion snapshot, distinct agent count, rounds, source count by origin and a clickable absolute link to `report.html` even if browser opening fails. Include the link to the library index when available.

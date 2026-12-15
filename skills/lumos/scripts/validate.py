@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Validate a Lumos session: plan.json, evidence.json and report.md.
+"""Validate a Lumos session: plan.json, evidence.json and report.html.
 
 Usage: validate.py SESSION_DIR [--draft]
 
-Without --draft, report.md must exist and every cited evidence ID must resolve
+Without --draft, report.html must exist and every cited evidence ID must resolve
 to a supported or disputed record with a resolvable source. Exit status 0 when
 valid, 1 when errors are found, 2 on usage errors.
 """
@@ -12,19 +12,19 @@ import argparse
 import json
 import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlparse
+
+import editorial
 
 WORKERS = ("documentation", "code", "discussion", "web")
 STATUSES = ("pending", "supported", "disputed", "rejected")
 ENVIRONMENTS = ("personal", "sandbox")
 RECORD_FIELDS = ("id", "task", "agent", "claim", "source", "revision", "excerpt", "status", "review")
 OPTIONAL_RECORD_FIELDS = ("note", "round")
-REPORT_SECTIONS = ("Answer", "Findings", "Unresolved", "Method", "Evidence")
-CITABLE = ("supported", "disputed")
-
+REPORT_SECTIONS = ("answer", "findings", "limits", "references")
 ID_RE = re.compile(r"^EV-\d{3,}$")
-CITE_RE = re.compile(r"\bEV-\d{3,}\b")
 TASK_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 ANCHOR_RE = re.compile(r"^L(\d+)(?:-L?(\d+))?$")
 
@@ -111,7 +111,11 @@ def validate_plan(plan):
         if item.get("worker") not in WORKERS:
             errors.append(f"plan: assignment {i} worker must be one of {', '.join(WORKERS)}")
     rounds = plan.get("rounds", [])
-    if isinstance(budget, dict) and isinstance(budget.get("rounds"), int) and len(rounds) > budget["rounds"]:
+    if (
+        isinstance(budget, dict)
+        and isinstance(budget.get("rounds"), int)
+        and len(rounds) > budget["rounds"]
+    ):
         errors.append(f"plan: {len(rounds)} rounds exceed the budget of {budget['rounds']}")
     if plan.get("execution") not in (None, "parallel", "sequential"):
         errors.append("plan: execution must be 'parallel' or 'sequential'")
@@ -125,12 +129,26 @@ def _line_count(path):
 
 def resolve_source(source, plan, session_dir):
     """Return an error string when the source cannot be resolved, else None."""
-    parsed = urlparse(source)
+    try:
+        parsed = urlparse(source)
+        if parsed.scheme and (
+            not parsed.hostname
+            or parsed.username is not None
+            or any(ch.isspace() for ch in source)
+            or "\\" in source
+        ):
+            return "unsafe URL"
+    except ValueError:
+        return "malformed URL"
     if parsed.scheme in ("http", "https"):
+        if plan.get("environment") == "sandbox":
+            return "sandbox citations must resolve to local fixtures"
         return None if parsed.netloc else f"malformed URL '{source}'"
     if parsed.scheme:
         return f"unsupported source scheme in '{source}'"
     path_part, _, anchor = source.partition("#")
+    if Path(path_part).is_absolute() or ".." in Path(path_part).parts:
+        return "expected a relative local source"
     if plan.get("environment") == "sandbox":
         root = Path(plan.get("fixtures", ""))
     else:
@@ -150,33 +168,90 @@ def resolve_source(source, plan, session_dir):
         if not match:
             return f"local source '{source}' anchor must look like #L4 or #L4-L9"
         last = int(match.group(2) or match.group(1))
+        if not 1 <= int(match.group(1)) <= last:
+            return "invalid line range"
         if last > _line_count(target):
             return f"local source '{source}' points past the end of the file"
     return None
 
 
+class ArticleParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = set()
+        self.targets = []
+        self.citations = {}
+        self.references = {}
+        self.section = None
+        self.titles = 0
+        self.errors = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        ident = a.get("id")
+        if ident:
+            if ident in self.ids:
+                self.errors.append(f"duplicate HTML id {ident}")
+            self.ids.add(ident)
+        if tag == "h1":
+            self.titles += 1
+        if tag == "section":
+            self.section = ident
+        if tag == "details" and ident and ident.startswith("ref-"):
+            self.references[ident[4:]] = None
+        if tag == "a":
+            href = a.get("href") or ""
+            if href.startswith("#") and len(href) > 1:
+                self.targets.append(href[1:])
+            if href.startswith("#ref-") or "data-cite" in a:
+                key = a.get("data-cite") or ""
+                if href != "#ref-" + key:
+                    self.errors.append("mismatched citation target")
+                self.citations.setdefault(key, set()).add(self.section)
+            elif not href.startswith("#") and self.references:
+                self.references[next(reversed(self.references))] = href
+            elif not href.startswith("#"):
+                self.errors.append("unexpected external link")
+
+    def handle_endtag(self, tag):
+        if tag == "section":
+            self.section = None
+
+
 def check_report(report, records, plan, session_dir):
-    """Return errors for report.md: sections present and every citation resolvable."""
-    errors = []
-    headings = {m.group(1).strip() for m in re.finditer(r"^##\s+(.+)$", report, re.MULTILINE)}
-    for section in REPORT_SECTIONS:
-        if section not in headings:
-            errors.append(f"report: missing '## {section}' section")
-    by_id = {r.get("id"): r for r in records if isinstance(r, dict)}
-    cited = sorted(set(CITE_RE.findall(report)))
-    if not cited:
+    parser = ArticleParser()
+    parser.feed(report)
+    parser.close()
+    errors = parser.errors
+    if parser.titles != 1:
+        errors.append("expected one report heading")
+    for target in (*REPORT_SECTIONS, *parser.targets):
+        if target not in parser.ids:
+            errors.append(f"missing HTML target {target}")
+    by_id = {r["id"]: r for r in records}
+    if not parser.citations:
         errors.append("report: cites no evidence")
-    for rid in cited:
+    if set(parser.references) != set(parser.citations):
+        errors.append("reference list and citations differ")
+    if any(r["status"] == "pending" for r in records):
+        errors.append("pending evidence")
+    for rid, sections in parser.citations.items():
         record = by_id.get(rid)
         if record is None:
             errors.append(f"report: {rid} does not resolve to an evidence record")
             continue
-        if record.get("status") not in CITABLE:
-            errors.append(f"report: {rid} is {record.get('status')} and cannot be cited")
-            continue
-        problem = resolve_source(record.get("source", ""), plan, session_dir)
+        if record["status"] != "supported" and not (
+            record["status"] == "disputed" and sections == {"conflicts"}
+        ):
+            errors.append(f"report: {rid} cannot be cited here")
+        source = record["source"]
+        problem = resolve_source(source, plan, session_dir)
         if problem:
             errors.append(f"report: {rid} {problem}")
+        if parser.references.get(rid) != (source if urlparse(source).scheme else None):
+            errors.append(f"report: {rid} source mismatch")
+        if editorial.reference(list(parser.citations).index(rid) + 1, record) not in report:
+            errors.append(f"report: {rid} reference content differs from evidence")
     return errors
 
 
@@ -199,18 +274,20 @@ def validate_session(session_dir, draft=False):
     if err:
         return [err]
     errors = validate_plan(plan) + validate_evidence(records)
-    report_path = session / "report.md"
+    report_path = session / "report.html"
+    if errors:
+        return errors
     if report_path.exists():
         errors += check_report(report_path.read_text(encoding="utf-8"), records, plan, session)
     elif not draft:
-        errors.append("report.md is missing")
+        errors.append("report.html is missing")
     return errors
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("session", help="session directory")
-    parser.add_argument("--draft", action="store_true", help="allow a session without report.md")
+    parser.add_argument("--draft", action="store_true", help="allow a session without report.html")
     args = parser.parse_args(argv)
     if not Path(args.session).is_dir():
         print(f"not a directory: {args.session}", file=sys.stderr)

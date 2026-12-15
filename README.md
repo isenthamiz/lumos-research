@@ -1,12 +1,12 @@
 # Lumos
 
-A research skill for Claude Code and Codex. Ask a technical question; it plans the research, runs documentation, code, discussion and web workers in parallel, checks their evidence, and writes a cited Markdown report with the evidence behind every conclusion.
+A research skill for Claude Code and Codex. Ask a technical question; it plans the research, runs documentation, code, discussion and web workers in parallel, checks their evidence, and writes a standalone HTML report with the evidence behind every conclusion.
 
 ```text
 /lumos Should we use SQLite with FTS5 or a JSON-file store for session history?
 ```
 
-The answer comes first, then findings cited as `[EV-007]`, conflicts with their scope, unresolved questions and how the run went. Every cited ID resolves to an evidence record with its source, revision and a verbatim excerpt.
+Progress stays in chat. The article opens with the answer, then shows findings with clickable citations, conflicts in context and unresolved questions. Every cited ID resolves to an evidence record with its source, revision and a verbatim excerpt.
 
 ## Requirements
 
@@ -60,48 +60,61 @@ Optional flags after the question (defaults verified; overrides not yet exercise
 
 ### Output
 
-Each run writes a session at the root of the current repository (or in the current directory outside a repository):
+Open `~/.lumos/report/index.html` to search by title, topic or summary and filter by project, dates and environment. Personal opens by default. For local fixture testing, append `--env sandbox --fixtures <absolute-directory>`. Sandbox workers use only local fixtures.
 
 ```text
-.research/<timestamp>-<question-slug>/
-  plan.json       question, assignments, sources available, rounds, gaps
-  evidence.json   one record per claim and source, with the verifier's decision
-  report.md       the cited report
-  work/           worker outputs and review decisions
+~/.lumos/report/<personal-or-sandbox>/<report-id>/
+  report.html     standalone article, with embedded styles and interactive references
+  session.json    archive metadata and pin state
+  plan.json       question, assignments, coverage and gaps
+  evidence.json   claims, source locations and verification decisions
+  progress.json   local quota baselines and warning state
 ```
 
-`.research/` is added to the repository's local `.git/info/exclude`, so it never shows up in `git status` and no tracked file changes. Check a session at any time:
+The host needs write access to `~/.lumos/report`. Create that folder first and use `--add-dir "$HOME/.lumos/report"` with Codex or Claude Code when necessary. Set `LUMOS_HOME` to an isolated absolute directory for tests. Older project-local sessions stay untouched. Successful publication removes scratch files. Failed sessions retain diagnostics.
 
-```bash
-python3 ~/.claude/skills/lumos/scripts/validate.py .research/<session>   # or ~/.agents/skills/... with Codex only
-```
+**Retention:** Each new validated publication (including partial coverage) deletes the oldest unpinned report directories beyond 30 in that environment, including their evidence. Pin important reports with `$lumos pin <report-id>` or `/lumos pin <report-id>`. Use `unpin` to reverse it. Refresh the index after a change. Only share the standalone HTML after reviewing its question, excerpts and links.
+
+Validate a session with `python3 ~/.agents/skills/lumos/scripts/validate.py <absolute-session-directory>` (Claude Code uses `~/.claude/skills`).
+
+### Progress and optional usage
+
+The orchestrator posts elapsed time, active workers and observed milestones. Hosts that cannot stream worker actions show the assigned task and update when a result arrives. Long waits refresh about once per minute when timed waits are available.
+
+Usage is opt-in. Set the environment variable in the host launching the skill and ensure it reaches subprocesses.
+
+- Codex: `LUMOS_USAGE=codex` enables a short-lived `codex app-server` account query at updates. It uses existing sign-in and requires network access.
+- Claude Code: `LUMOS_USAGE=claude` reads a local cache. To populate it, pass the status line JSON on stdin to `python3 ~/.claude/skills/lumos/scripts/progress.py claude` from your existing status line command, preserving its normal output. The helper stores only the two usage windows and observation time. No settings are changed automatically.
+
+Unavailable readings are omitted. Claude snapshots expire after two minutes. Account changes can include concurrent work. Warnings at 80% and 95% do not stop research. Sandbox skips quota probes.
 
 ### Running headless
 
-Both hosts can run research non-interactively. Pre-approve the tools workers need:
+Both hosts can run research non-interactively. Create the library first and grant write access to that directory.
 
 ```bash
-claude -p "/lumos <question>" \
+mkdir -p "$HOME/.lumos/report"
+claude --add-dir "$HOME/.lumos/report" -p "/lumos <question>" \
   --allowedTools "Read,Grep,Glob,Write,Edit,Agent,WebSearch,WebFetch,Bash(python3:*),Bash(gh:*),Bash(git:*)"
 
-codex exec --sandbox workspace-write \
+codex exec --add-dir "$HOME/.lumos/report" --sandbox workspace-write \
   -c web_search='"live"' -c sandbox_workspace_write.network_access=true \
   "\$lumos <question>" < /dev/null
 ```
 
 ## Known limitations
 
-- **Personal environment only.** Work sources (internal wikis, tickets, private MCP servers) are not supported yet.
+- **Personal and sandbox only.** Work sources (internal wikis, tickets, private MCP servers) are not supported yet.
 - **Codex model.** The `model` in `~/.codex/config.toml` must be available to your account, for spawned workers too. Pass `-m <model>` if it is not.
 - **Codex agents are copies.** After `git pull`, rerun the installer or Codex keeps the old worker briefs.
 - **Validation is local.** `validate.py` checks that local sources exist at the cited lines and that URLs are well formed; it does not re-fetch URLs. The verifier re-opens key sources during the run.
 - **Fetch counts are self-reported** by workers against the budget.
-- **No history across sessions yet.** Each session stands alone in the repository it ran in; search, resume and follow-up research are planned (see [roadmap](docs/roadmap.md)).
+- The archive supports browsing and search. Resuming a previous run is still deferred.
 - Verified on macOS only.
 
 ## How it works
 
-The host runs the skill. The main session is the orchestrator: it plans, dispatches four worker subagents, merges their evidence through `session.py` as the only writer, verifies it, and writes the report. See [docs/design.md](docs/design.md) for the architecture and decisions, and [docs/roadmap.md](docs/roadmap.md) for what comes next.
+The host runs the skill. The main session is the orchestrator: it plans, dispatches four worker subagents, merges their evidence through `session.py` as the only writer, verifies it, and writes the report. See the [editorial design](docs/editorial-design.md) and [implementation specification](docs/editorial-spec.md).
 
 ## Development
 

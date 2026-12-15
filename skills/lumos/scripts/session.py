@@ -2,7 +2,7 @@
 """Create and update Lumos session files. The orchestrator is the only caller.
 
 Subcommands:
-  init    Create .research/<timestamp>-<slug>/ with plan.json and evidence.json.
+  init    Create a private library entry with plan.json and evidence.json.
   plan    Record the planner's decision, sources, assignments and execution mode.
   merge   Append worker outputs as pending evidence with new EV-### ids.
   review  Apply the verifier's status decisions.
@@ -10,16 +10,20 @@ Subcommands:
 
 import argparse
 import json
+import os
 import re
+import secrets
 import subprocess
 import sys
+import webbrowser
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import editorial
+import library
+import progress
 import validate  # noqa: E402
-
-EXCLUDE_LINE = ".research/"
 
 
 def _git(args, cwd):
@@ -35,35 +39,12 @@ def _read(path):
         return json.load(handle)
 
 
-def _write(path, data):
-    tmp = Path(str(path) + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump(data, handle, indent=2, ensure_ascii=False)
-        handle.write("\n")
-    tmp.replace(path)
+_write = library.save
 
 
 def _slug(text, limit=40):
     slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
     return slug[:limit].rstrip("-") or "research"
-
-
-def exclude_from_git(root):
-    """Add .research/ to the repository's local exclude file. Returns the path or None."""
-    exclude = _git(["rev-parse", "--git-path", "info/exclude"], root)
-    if not exclude:
-        return None
-    path = Path(exclude)
-    if not path.is_absolute():
-        path = Path(root) / path
-    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-    if EXCLUDE_LINE not in (line.strip() for line in lines):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "a", encoding="utf-8") as handle:
-            if lines and lines[-1].strip():
-                handle.write("\n")
-            handle.write(EXCLUDE_LINE + "\n")
-    return path
 
 
 def cmd_init(args):
@@ -77,15 +58,14 @@ def cmd_init(args):
     repo_root = _git(["rev-parse", "--show-toplevel"], cwd)
     base = Path(repo_root) if repo_root else cwd
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    session = base / ".research" / f"{stamp}-{_slug(args.question)}"
-    session.mkdir(parents=True, exist_ok=False)
-    exclude_from_git(base)
     plan = {
         "question": args.question,
         "environment": args.env,
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "fixtures": str(fixtures) if args.env == "sandbox" else None,
-        "repository": {"root": repo_root, "revision": _git(["rev-parse", "HEAD"], base)} if repo_root else None,
+        "repository": {"root": repo_root, "revision": _git(["rev-parse", "HEAD"], base)}
+        if repo_root
+        else None,
         "budget": {"workers": args.workers, "rounds": args.rounds, "fetches": args.fetches},
         "execution": None,
         "decision": "",
@@ -94,6 +74,10 @@ def cmd_init(args):
         "rounds": [],
         "gaps": [],
     }
+    errors = validate.validate_plan(plan)
+    if errors:
+        sys.exit("\n".join(errors))
+    session = library.initialize(f"{stamp}-{_slug(args.question)}-{secrets.token_hex(6)}", plan)
     _write(session / "plan.json", plan)
     _write(session / "evidence.json", [])
     print(session)
@@ -130,7 +114,7 @@ def cmd_merge(args):
     plan = _read(session / "plan.json")
     records = _read(session / "evidence.json")
     budget = plan["budget"]
-    if args.round > budget["rounds"]:
+    if args.round < 1 or args.round > budget["rounds"]:
         sys.exit(f"round {args.round} exceeds the budget of {budget['rounds']} rounds")
     while len(plan["rounds"]) < args.round:
         plan["rounds"].append({"round": len(plan["rounds"]) + 1, "workers": [], "fetches": 0})
@@ -163,7 +147,10 @@ def cmd_merge(args):
         for gap in output.get("gaps", []):
             plan["gaps"].append({"round": args.round, "agent": agent, "task": task, **gap})
         entry["workers"].append(f"{agent}:{task}")
-        entry["fetches"] += int(output.get("fetches", 0))
+        fetches = output.get("fetches", 0)
+        if type(fetches) is not int or fetches < 0:
+            sys.exit("invalid worker fetch count")
+        entry["fetches"] += fetches
     records.extend(new)
     _write(session / "evidence.json", records)
     _write(session / "plan.json", plan)
@@ -193,7 +180,45 @@ def cmd_review(args):
     print(", ".join(f"{k}: {v}" for k, v in counts.items()))
 
 
+def cmd_publish(args):
+    path = Path(args.session).absolute()
+    if not library.manifest(path, running=True):
+        sys.exit("expected a running session")
+    errors = validate.validate_session(path, draft=True)
+    if errors:
+        sys.exit("\n".join(errors))
+    plan = _read(path / "plan.json")
+    records = _read(path / "evidence.json")
+    data = _read(path / "work" / "article.json")
+    html = editorial.render(data, records, plan)
+    errors = validate.check_report(html, records, plan, path)
+    if errors:
+        sys.exit("\n".join(errors))
+    library.publish(path, html, data, bool(plan["gaps"] or data.get("partial")))
+    if args.open:
+        try:
+            webbrowser.open((path / "report.html").as_uri())
+        except (OSError, webbrowser.Error):
+            print("Open the report link manually.")
+
+
+def cmd_progress(args):
+    path = Path(args.session)
+    progress.snapshot(path, _read(path / "plan.json"), args.stage, args.active)
+
+
+def cmd_stop(args):
+    path = Path(args.session).absolute()
+    with library.locked():
+        m = library.manifest(path, running=True)
+        if not m:
+            sys.exit("expected a running session")
+        m.update(state=args.state, ended=library.now())
+        library.save(path / "session.json", m)
+
+
 def main(argv=None):
+    os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -223,8 +248,32 @@ def main(argv=None):
     p.add_argument("file")
     p.set_defaults(func=cmd_review)
 
+    p = sub.add_parser("publish")
+    p.add_argument("session")
+    p.add_argument("--open", action="store_true")
+    p.set_defaults(func=cmd_publish)
+
+    p = sub.add_parser("progress")
+    p.add_argument("session")
+    p.add_argument("stage")
+    p.add_argument("active", type=int)
+    p.set_defaults(func=cmd_progress)
+
+    p = sub.add_parser("stop")
+    p.add_argument("session")
+    p.add_argument("state", choices=["failed", "cancelled"])
+    p.set_defaults(func=cmd_stop)
+
+    for name in ("pin", "unpin"):
+        p = sub.add_parser(name)
+        p.add_argument("id")
+        p.set_defaults(func=lambda a: library.pin(a.id, a.command == "pin"))
+
     args = parser.parse_args(argv)
-    args.func(args)
+    try:
+        args.func(args)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        sys.exit(f"{args.command}: {exc}")
 
 
 if __name__ == "__main__":
