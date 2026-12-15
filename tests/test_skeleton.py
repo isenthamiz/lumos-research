@@ -6,25 +6,23 @@ Run from the repository root: python3 -m unittest discover tests
 import contextlib
 import io
 import json
-import os
 import subprocess
 import sys
 import tempfile
 import tomllib
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "skills" / "lumos" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "tests"))
 
 import build_wrappers  # noqa: E402
 import install  # noqa: E402
 import validate  # noqa: E402
-
-FIXTURES = ROOT / "fixtures" / "retry-policy"
+from support import SandboxSession, run  # noqa: E402
 
 # The sample record from PROJECT_CONTEXT.md.
 SAMPLE = {
@@ -38,10 +36,6 @@ SAMPLE = {
     "status": "supported",
     "review": "The deployed value remains unknown.",
 }
-
-
-def run(script, *args, cwd=ROOT):
-    return subprocess.run([sys.executable, str(script), *args], cwd=cwd, capture_output=True, text=True)
 
 
 class ValidatorRecordTests(unittest.TestCase):
@@ -71,28 +65,8 @@ class ValidatorRecordTests(unittest.TestCase):
         self.assertIn("EV-001: duplicate id", errors)
 
 
-class SessionFlowTests(unittest.TestCase):
+class SessionFlowTests(SandboxSession):
     """Drive a sandbox session through init, plan, merge, review and validation."""
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        home = Path(self.tmp.name).resolve()
-        env = patch.dict(os.environ, HOME=str(home), LUMOS_HOME=str(home / ".lumos"), LUMOS_USAGE="")
-        env.start()
-        self.addCleanup(env.stop)
-        self.repo = home / "repo"
-        self.repo.mkdir()
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
-        out = run(SCRIPTS / "session.py", "init", "--question", "Does sample-service retry?",
-                  "--env", "sandbox", "--fixtures", str(FIXTURES), "--root", str(self.repo))
-        self.assertEqual(out.returncode, 0, out.stderr)
-        self.session = Path(out.stdout.strip())
-
-    def write(self, name, data):
-        path = self.session / "work" / name
-        path.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
-        return path
 
     def test_init_creates_private_session(self):
         self.assertTrue(self.session.is_relative_to(Path.home() / ".lumos/report/sandbox"))
@@ -122,8 +96,11 @@ class SessionFlowTests(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("EV-001", out.stdout)
 
-        decisions = self.write("review.json", [{"id": "EV-001", "status": "supported", "review": "Excerpt matches."}])
-        self.assertEqual(run(SCRIPTS / "session.py", "review", str(self.session), str(decisions)).returncode, 0)
+        decisions = self.write("review.json", {
+            "verdict": "sufficient", "gaps": [],
+            "decisions": [{"id": "EV-001", "status": "supported", "review": "Excerpt matches."}]})
+        out = run(SCRIPTS / "session.py", "review", str(self.session), str(decisions), "--round", "1")
+        self.assertEqual(out.returncode, 0, out.stderr)
 
         claim = {"confidence":"Verified", "ids":["EV-001"], "text":"Three attempts"}
         self.write("article.json", {"title":"Retries", "answer":claim, "findings":[claim],
