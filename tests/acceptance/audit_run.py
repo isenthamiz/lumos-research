@@ -29,7 +29,7 @@ NETWORK_COMMAND = re.compile(
 )
 QUOTED_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
 CODEX_WEB_RE = re.compile(r"""\b(q|ref_id)\s*:\s*["'`]((?:https?://|[^"'`]*\s)[^"'`]*)["'`]""")
-SESSION_RE = re.compile(r"(\.research/\d{8}-\d{6}-[a-z0-9-]+)")
+SESSION_RE = re.compile(r"(/[^\s'\";]+/report/(?:personal|sandbox)/\d{8}-\d{6}-[a-z0-9-]+)")
 
 
 class Run:
@@ -194,6 +194,16 @@ def main(argv=None):
         records = json.loads((session / "evidence.json").read_text())
         print("evidence: " + ", ".join(f"{s} {sum(r['status'] == s for r in records)}" for s in validate.STATUSES))
         run.problems += [f"validate: {e}" for e in validate.validate_session(session)]
+        manifest = json.loads((session / "session.json").read_text())
+        if manifest.get("state") not in ("completed", "partial"):
+            run.problems.append("unpublished session")
+        if plan.get("gaps") and manifest.get("state") != "partial":
+            run.problems.append("coverage gaps missing from publication status")
+        if (session / "report.md").exists():
+            run.problems.append("unexpected Markdown report")
+        index = session.parent.parent / "index.html"
+        if not index.is_file() or f"{session.name}/report.html" not in index.read_text():
+            run.problems.append("report missing from archive")
 
     for problem in run.problems:
         print(f"PROBLEM {problem}")

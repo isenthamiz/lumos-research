@@ -6,12 +6,14 @@ Run from the repository root: python3 -m unittest discover tests
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "skills" / "lumos" / "scripts"
@@ -75,23 +77,26 @@ class SessionFlowTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.repo = Path(self.tmp.name).resolve()
+        home = Path(self.tmp.name).resolve()
+        env = patch.dict(os.environ, HOME=str(home), LUMOS_HOME=str(home / ".lumos"), LUMOS_USAGE="")
+        env.start()
+        self.addCleanup(env.stop)
+        self.repo = home / "repo"
+        self.repo.mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
         out = run(SCRIPTS / "session.py", "init", "--question", "Does sample-service retry?",
                   "--env", "sandbox", "--fixtures", str(FIXTURES), "--root", str(self.repo))
         self.assertEqual(out.returncode, 0, out.stderr)
         self.session = Path(out.stdout.strip())
-        (self.session / "work").mkdir()
 
     def write(self, name, data):
         path = self.session / "work" / name
         path.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
         return path
 
-    def test_init_creates_session_and_excludes_it_from_git(self):
-        self.assertTrue(self.session.is_relative_to(self.repo / ".research"))
-        exclude = (self.repo / ".git" / "info" / "exclude").read_text()
-        self.assertIn(".research/", exclude.splitlines())
+    def test_init_creates_private_session(self):
+        self.assertTrue(self.session.is_relative_to(Path.home() / ".lumos/report/sandbox"))
+        self.assertFalse((self.repo / ".research").exists())
         status = subprocess.run(["git", "status", "--porcelain"], cwd=self.repo, capture_output=True, text=True)
         self.assertEqual(status.stdout, "")
 
@@ -120,17 +125,20 @@ class SessionFlowTests(unittest.TestCase):
         decisions = self.write("review.json", [{"id": "EV-001", "status": "supported", "review": "Excerpt matches."}])
         self.assertEqual(run(SCRIPTS / "session.py", "review", str(self.session), str(decisions)).returncode, 0)
 
-        report = "# Q\n\n## Answer\nThree in the example [EV-001].\n\n## Findings\nx\n\n## Unresolved\nx\n\n## Method\nx\n\n## Evidence\nEV-001\n"
-        (self.session / "report.md").write_text(report)
+        claim = {"confidence":"Verified", "ids":["EV-001"], "text":"Three attempts"}
+        self.write("article.json", {"title":"Retries", "answer":claim, "findings":[claim],
+                                    "limits":"Deployment unknown."})
+        result = run(SCRIPTS / "session.py", "publish", str(self.session))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = (self.session / "report.html").read_text()
         self.assertEqual(validate.validate_session(self.session), [])
-
-        (self.session / "report.md").write_text(report + "\nAlso [EV-099].\n")
+        (self.session / "report.html").write_text(report.replace("EV-001", "EV-099"))
         self.assertIn("report: EV-099 does not resolve to an evidence record", validate.validate_session(self.session))
 
         records = json.loads((self.session / "evidence.json").read_text())
         records[0]["source"] = "code/sample-service/config/example.yaml#L400"
         (self.session / "evidence.json").write_text(json.dumps(records))
-        (self.session / "report.md").write_text(report)
+        (self.session / "report.html").write_text(report)
         self.assertTrue(any("past the end" in e for e in validate.validate_session(self.session)))
 
     def test_plan_updates_merge_sources_and_gaps(self):
@@ -150,7 +158,7 @@ class SessionFlowTests(unittest.TestCase):
 
     def test_draft_session_without_report_is_valid(self):
         self.assertEqual(validate.validate_session(self.session, draft=True), [])
-        self.assertIn("report.md is missing", validate.validate_session(self.session))
+        self.assertIn("report.html is missing", validate.validate_session(self.session))
 
 
 class WrapperTests(unittest.TestCase):
