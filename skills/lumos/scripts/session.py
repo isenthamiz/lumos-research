@@ -5,7 +5,8 @@ Subcommands:
   init    Create a private library entry with plan.json and evidence.json.
   plan    Record the planner's decision, sources, assignments and execution mode.
   merge   Append worker outputs as pending evidence with new EV-### ids.
-  review  Apply the verifier's status decisions.
+  packet  Write the file an independent reviewer reads.
+  review  Check, apply and save a reviewer's result.
 """
 
 import argparse
@@ -116,6 +117,11 @@ def cmd_merge(args):
     budget = plan["budget"]
     if args.round < 1 or args.round > budget["rounds"]:
         sys.exit(f"round {args.round} exceeds the budget of {budget['rounds']} rounds")
+    reviews = {r["round"]: r for r in plan.get("reviews", [])}
+    if args.round in reviews:
+        sys.exit(f"round {args.round} was already reviewed; merge new evidence in a follow-up round")
+    if args.round > 1 and reviews.get(args.round - 1, {}).get("verdict") != "needs_follow_up":
+        sys.exit(f"round {args.round} needs a needs_follow_up verdict for round {args.round - 1}")
     while len(plan["rounds"]) < args.round:
         plan["rounds"].append({"round": len(plan["rounds"]) + 1, "workers": [], "fetches": 0})
     entry = plan["rounds"][args.round - 1]
@@ -161,23 +167,117 @@ def cmd_merge(args):
         print("fetch budget reached: no further rounds")
 
 
-def cmd_review(args):
-    session = Path(args.session)
+def _latest_round(plan, number):
+    if number != len(plan["rounds"]):
+        sys.exit(f"round {number} is not the latest merged round ({len(plan['rounds'])})")
+
+
+def _packet_path(session, number, recheck):
+    return session / "work" / f"review-packet-r{number}{'-recheck' if recheck else ''}.json"
+
+
+def _recheckable(plan, records, ids):
+    """Exit unless every id was decided before and never rechecked."""
+    decided = {r["id"] for r in records if r["status"] != "pending"}
+    used = {rid for review in plan.get("reviews", []) for rid in review["rechecked"]}
+    for rid in ids:
+        if rid not in decided:
+            sys.exit(f"{rid} has no decision to recheck")
+        if rid in used:
+            sys.exit(f"{rid} was already rechecked; that decision is final")
+
+
+def cmd_packet(args):
+    session = Path(args.session).absolute()
+    plan = _read(session / "plan.json")
     records = _read(session / "evidence.json")
+    _latest_round(plan, args.round)
+    locations = {}
+    for item in args.recheck:
+        rid, _, location = item.partition("=")
+        if not location.strip():
+            sys.exit('--recheck needs "EV-001=<where to look>"')
+        locations[rid] = location.strip()
+    _recheckable(plan, records, locations)
+    if locations:
+        chosen = [{**r, "location": locations[r["id"]]} for r in records if r["id"] in locations]
+    else:
+        chosen = [
+            {k: v for k, v in r.items() if k not in ("status", "review")}
+            for r in records
+            if r["status"] == "pending"
+        ]
+    ids = {r["id"] for r in chosen}
+    # A recheck replaces this round's verdict, so the reviewer must see the gaps it would drop.
+    past = [r for r in plan.get("reviews", []) if r["round"] < args.round or locations]
+    packet = {
+        **{k: plan.get(k) for k in ("question", "decision", "environment", "fixtures", "repository")},
+        "round": args.round,
+        "subquestions": [
+            {k: a[k] for k in ("task", "subquestion", "evidence_requirement")} for a in plan["assignments"]
+        ],
+        "records": chosen,
+        "reviewed": [
+            {k: r[k] for k in ("id", "task", "claim", "source", "status", "review")}
+            for r in records
+            if r["status"] != "pending" and r["id"] not in ids
+        ],
+        "open_gaps": past[-1]["gaps"] if past else [],
+        "earlier_gaps": [gap for review in past[:-1] for gap in review["gaps"]],
+        "sources": plan["sources"],
+        "worker_gaps": plan["gaps"],
+    }
+    path = _packet_path(session, args.round, locations)
+    _write(path, packet)
+    print(path)
+
+
+def cmd_review(args):
+    session = Path(args.session).absolute()
+    plan = _read(session / "plan.json")
+    records = _read(session / "evidence.json")
+    result = _worker_output(args.file)
+    _latest_round(plan, args.round)
+    reviews = plan.setdefault("reviews", [])
+    entry = next((r for r in reviews if r["round"] == args.round), None)
+    if args.recheck:
+        if entry is None:
+            sys.exit(f"round {args.round} has no review to recheck")
+        expected = {r["id"] for r in _read(_packet_path(session, args.round, True))["records"]}
+        revisable = set()
+        _recheckable(plan, records, expected)
+    else:
+        if entry is not None:
+            sys.exit(f"round {args.round} was already reviewed")
+        expected = {r["id"] for r in records if r["status"] == "pending"}
+        revisable = {r["id"] for r in records} - expected
+        entry = {"round": args.round, "reviewer": args.reviewer, "rechecked": []}
+        reviews.append(entry)
+    errors = validate.validate_review(result, expected, revisable)
+    if errors:
+        sys.exit("\n".join(errors))
     by_id = {r["id"]: r for r in records}
-    decisions = _read(args.file)
-    for decision in decisions:
-        record = by_id.get(decision.get("id"))
-        if record is None:
-            sys.exit(f"unknown evidence id {decision.get('id')}")
-        record["status"] = decision.get("status")
-        record["review"] = decision.get("review", "")
-    errors = validate.validate_evidence(records)
+    for decision in result["decisions"]:
+        by_id[decision["id"]].update(status=decision["status"], review=decision["review"])
+    entry.update(verdict=result["verdict"], gaps=result["gaps"])
+    if args.reviewer == "self":
+        entry["reviewer"] = "self"
+    if args.recheck:
+        entry["rechecked"] = sorted({*entry["rechecked"], *expected})
+    for review in reviews:
+        review["counts"] = {
+            s: sum(r["status"] == s and r.get("round") == review["round"] for r in records)
+            for s in ("supported", "disputed", "rejected")
+        }
+    errors = validate.validate_evidence(records) + validate.validate_plan(plan)
     if errors:
         sys.exit("\n".join(errors))
     _write(session / "evidence.json", records)
-    counts = {s: sum(r["status"] == s for r in records) for s in validate.STATUSES}
-    print(", ".join(f"{k}: {v}" for k, v in counts.items()))
+    _write(session / "plan.json", plan)
+    print(f"round {args.round}: {entry['verdict']} ({entry['reviewer']} review)")
+    print(", ".join(f"{k}: {v}" for k, v in entry["counts"].items()))
+    for gap in entry["gaps"]:
+        print(f"gap for {gap['worker']} ({gap['task']}): {gap['missing']}. Follow-up: {gap['follow_up']}")
 
 
 def cmd_publish(args):
@@ -190,6 +290,9 @@ def cmd_publish(args):
     plan = _read(path / "plan.json")
     records = _read(path / "evidence.json")
     data = _read(path / "work" / "article.json")
+    errors = validate.publication_errors(plan, data)
+    if errors:
+        sys.exit("\n".join(errors))
     html = editorial.render(data, records, plan)
     errors = validate.check_report(html, records, plan, path)
     if errors:
@@ -243,9 +346,18 @@ def main(argv=None):
     p.add_argument("--round", type=int, required=True)
     p.set_defaults(func=cmd_merge)
 
-    p = sub.add_parser("review", help="apply verifier decisions from a JSON file")
+    p = sub.add_parser("packet", help="write the file an independent reviewer reads")
     p.add_argument("session")
-    p.add_argument("file")
+    p.add_argument("--round", type=int, required=True)
+    p.add_argument("--recheck", action="append", default=[], metavar="ID=LOCATION")
+    p.set_defaults(func=cmd_packet)
+
+    p = sub.add_parser("review", help="check, apply and save a reviewer's result")
+    p.add_argument("session")
+    p.add_argument("file", help="file holding the reviewer's final message or JSON")
+    p.add_argument("--round", type=int, required=True)
+    p.add_argument("--recheck", action="store_true", help="apply the second, final look at named records")
+    p.add_argument("--reviewer", choices=validate.REVIEWERS, default="independent")
     p.set_defaults(func=cmd_review)
 
     p = sub.add_parser("publish")

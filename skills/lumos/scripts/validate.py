@@ -21,6 +21,11 @@ import editorial
 WORKERS = ("documentation", "code", "discussion", "web")
 STATUSES = ("pending", "supported", "disputed", "rejected")
 ENVIRONMENTS = ("personal", "sandbox")
+VERDICTS = ("sufficient", "needs_follow_up")
+REVIEWERS = ("independent", "self")
+GAP_FIELDS = ("task", "missing", "why", "worker", "follow_up")
+REVIEW_FIELDS = ("round", "reviewer", "verdict", "gaps", "counts", "rechecked")
+SELF_REVIEW_NOTICE = "not independently reviewed"
 RECORD_FIELDS = ("id", "task", "agent", "claim", "source", "revision", "excerpt", "status", "review")
 OPTIONAL_RECORD_FIELDS = ("note", "round")
 REPORT_SECTIONS = ("answer", "findings", "limits", "references")
@@ -84,6 +89,82 @@ def validate_evidence(records):
     return errors
 
 
+def _validate_verdict(verdict, gaps):
+    """Return errors for a verdict and the gaps that must explain it."""
+    errors = []
+    if verdict not in VERDICTS:
+        errors.append(f"review: verdict must be one of {', '.join(VERDICTS)}")
+    if not isinstance(gaps, list):
+        return [*errors, "review: 'gaps' must be a list"]
+    if verdict == "needs_follow_up" and not gaps:
+        errors.append("review: needs_follow_up must name at least one gap")
+    if verdict == "sufficient" and gaps:
+        errors.append("review: a sufficient verdict cannot leave gaps")
+    for i, gap in enumerate(gaps):
+        if not isinstance(gap, dict):
+            errors.append(f"review: gap {i} is not an object")
+            continue
+        for field in GAP_FIELDS:
+            if not _text(gap.get(field)):
+                errors.append(f"review: gap {i} needs '{field}'")
+        if _text(gap.get("task")) and not TASK_RE.match(gap["task"]):
+            errors.append(f"review: gap {i} task must be a kebab-case id")
+        if gap.get("worker") not in WORKERS:
+            errors.append(f"review: gap {i} worker must be one of {', '.join(WORKERS)}")
+    return errors
+
+
+def validate_review(result, expected_ids, reviewed_ids=()):
+    """Return errors for a reviewer's result.
+
+    It must decide every one of expected_ids and may change decisions on reviewed_ids.
+    """
+    if not isinstance(result, dict):
+        return ["review: result must be a JSON object"]
+    errors = _validate_verdict(result.get("verdict"), result.get("gaps"))
+    decisions = result.get("decisions")
+    if not isinstance(decisions, list):
+        return [*errors, "review: 'decisions' must be a list"]
+    seen = set()
+    for decision in decisions:
+        rid = decision.get("id") if isinstance(decision, dict) else None
+        if not isinstance(rid, str):
+            errors.append("review: each decision needs an evidence id")
+            continue
+        if rid in seen:
+            errors.append(f"review: {rid} has more than one decision")
+        seen.add(rid)
+        if rid not in expected_ids and rid not in reviewed_ids:
+            errors.append(f"review: {rid} is not awaiting a decision")
+        if decision.get("status") not in ("supported", "disputed", "rejected"):
+            errors.append(f"review: {rid} must be supported, disputed or rejected")
+        if not _text(decision.get("review")):
+            errors.append(f"review: {rid} needs a reason")
+    errors += [f"review: {rid} has no decision" for rid in sorted(set(expected_ids) - seen)]
+    return errors
+
+
+def _validate_saved_review(entry):
+    if not isinstance(entry, dict) or set(entry) != set(REVIEW_FIELDS):
+        return [f"plan: each review needs exactly {', '.join(REVIEW_FIELDS)}"]
+    errors = _validate_verdict(entry["verdict"], entry["gaps"])
+    if entry["reviewer"] not in REVIEWERS:
+        errors.append(f"plan: reviewer must be one of {', '.join(REVIEWERS)}")
+    return errors
+
+
+def publication_errors(plan, article):
+    """Return errors when an article hides an open verdict or a self-review."""
+    reviews = plan.get("reviews", [])
+    errors = []
+    if reviews and reviews[-1]["verdict"] == "needs_follow_up" and article.get("partial") is not True:
+        errors.append("article: the last review left gaps, so 'partial' must be true")
+    if any(r["reviewer"] == "self" for r in reviews):
+        if SELF_REVIEW_NOTICE not in str(article.get("limits", "")).lower():
+            errors.append(f"article: 'limits' must say the evidence was {SELF_REVIEW_NOTICE}")
+    return errors
+
+
 def validate_plan(plan):
     """Return errors for plan.json."""
     if not isinstance(plan, dict):
@@ -117,6 +198,12 @@ def validate_plan(plan):
         and len(rounds) > budget["rounds"]
     ):
         errors.append(f"plan: {len(rounds)} rounds exceed the budget of {budget['rounds']}")
+    reviews = plan.get("reviews", [])
+    if not isinstance(reviews, list):
+        errors.append("plan: 'reviews' must be a list")
+    else:
+        for entry in reviews:
+            errors.extend(_validate_saved_review(entry))
     if plan.get("execution") not in (None, "parallel", "sequential"):
         errors.append("plan: execution must be 'parallel' or 'sequential'")
     return errors

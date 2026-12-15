@@ -20,8 +20,8 @@ flowchart TD
     P --> S[".research/&lt;session&gt;/plan.json"]
     P --> D["Documentation"] & C["Code"] & A["Discussion"] & W["Web"]
     D & C & A & W -->|"JSON evidence in final message"| M["Orchestrator merges<br/>evidence.json (sole writer)"]
-    M -->|"plays"| V["Verifier"]
-    V -->|"material gap, budget left"| P
+    M -->|"review file"| V["Verifier<br/>(separate subagent)"]
+    V -->|"needs follow-up, budget left"| P
     V -->|"ready or budget spent"| R["Report writer (plays)"]
     R --> F["report.md"]
 ```
@@ -32,8 +32,9 @@ All seven roles from PROJECT_CONTEXT.md are kept, each with its own brief in `ag
 
 | Role | Runs as |
 | --- | --- |
-| Planner, Verifier, Report writer | The orchestrator itself, in the main session |
+| Planner, Report writer | The orchestrator itself, in the main session |
 | Documentation, Code, Discussion, Web | Host subagents, launched in parallel |
+| Verifier | One host subagent after each round; see [reviewer-design.md](reviewer-design.md) |
 
 Workers use the host's current model (`model: inherit` in Claude Code, unset in Codex). Sequential execution of the same briefs is a fallback only when subagents are disabled; the report states which mode ran.
 
@@ -42,8 +43,8 @@ Workers use the host's current model (`model: inherit` in Claude Code, unset in 
 1. **Plan.** Identify the decision, constraints and subquestions. Assign each to a worker with an evidence requirement. Write `plan.json` (question, environment, available sources, assignments, budget). Show the plan and continue; `--confirm` waits for approval.
 2. **Gather.** Launch the assigned workers concurrently. Each returns evidence records as JSON in its final message and writes no files.
 3. **Merge.** The orchestrator assigns `EV-###` IDs and writes `evidence.json`. Records start `pending`.
-4. **Verify.** Check every excerpt against its claim. Re-open the source for claims the answer depends on and for conflicting claims. Mark each `supported`, `disputed` or `rejected` with a reason. A claim whose source cannot be re-opened stays `pending` and is not cited as supported. Collapse repeated citations of one measurement into one underlying source.
-5. **Follow up.** Send only unresolved questions back to the relevant workers. Stop when evidence is sufficient or the budget is spent.
+4. **Review.** A separate verifier agent checks every excerpt against its claim. It re-opens the source for claims the answer depends on and for conflicting claims, and marks each `supported`, `disputed` or `rejected` with a reason. A claim the answer depends on whose source cannot be confirmed is rejected. Repeated citations of one measurement count as one source. The orchestrator applies the decisions and cannot change them.
+5. **Follow up.** Send only the gaps the verifier named back to the relevant workers. Stop when its verdict is `sufficient` or the budget is spent.
 6. **Report.** Write `report.md`: direct answer first, findings cited by ID, trade-offs, recommendations if requested, conflicts shown explicitly, and remaining gaps (including inaccessible sources and how the run executed).
 
 ### Budget defaults
@@ -82,7 +83,7 @@ skills/lumos/
   SKILL.md                      # agentskills.io format: name and description only
   reference/worker-contract.md  # return format and rules every worker follows
   roles/                        # generated: briefs the orchestrator reads, incl. sequential fallback
-  scripts/session.py            # init, plan, merge, review: the orchestrator's only writes
+  scripts/session.py            # init, plan, merge, packet, review: the orchestrator's only writes
   scripts/validate.py           # plan, evidence and report checks, citation resolution
 hosts/claude/agents/            # generated: lumos-<worker>[-sandbox].md
 hosts/codex/agents/             # generated: lumos-<worker>[-sandbox].toml
@@ -123,7 +124,7 @@ The build order, done criteria and later milestones are in [roadmap.md](roadmap.
 | Trigger location | Any repo | This repo only: loses the user's own code as evidence |
 | Session storage | `.research/` at the repository root, excluded via `.git/info/exclude` | User-level directory: user preferred output next to the project |
 | Evidence writing | Workers return JSON; orchestrator writes | Workers write files: breaks sole-writer rule |
-| Verification | All excerpts checked; key and disputed sources re-opened | Re-open all: cost. Trust workers: fabricated quotes |
+| Verification | Separate agent checks all excerpts; key and disputed sources re-opened | Re-open all: cost. Trust workers: fabricated quotes |
 | Worker model | Host's current model | Pinned cheaper models: deferred to v0.3 evaluation |
 | Skill name | `lumos` | `research`: clashed with an existing personal skill |
 | Claude Code install | Links, same as Codex | Plugin: forces the `/lumos:lumos` prefix |

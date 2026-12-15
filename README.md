@@ -1,6 +1,6 @@
 # Lumos
 
-A research skill for Claude Code and Codex. Ask a technical question; it plans the research, runs documentation, code, discussion and web workers in parallel, checks their evidence, and writes a standalone HTML report with the evidence behind every conclusion.
+A research skill for Claude Code and Codex. Ask a technical question; it plans the research, runs documentation, code, discussion and web workers in parallel, has an independent reviewer check their evidence, and writes a standalone HTML report with the evidence behind every conclusion.
 
 ```text
 /lumos Should we use SQLite with FTS5 or a JSON-file store for session history?
@@ -12,7 +12,7 @@ Progress stays in chat. The article opens with the answer, then shows findings w
 
 Tested on macOS with:
 
-- Claude Code 2.1.346 and codex-cli 0.171.0 (either is enough)
+- Claude Code 2.1.348 and codex-cli 0.171.0 (either is enough)
 - Python 3.14 (scripts use the standard library only)
 - git
 - `gh`, logged in, for GitHub research (optional; without it GitHub becomes a recorded gap)
@@ -107,14 +107,15 @@ codex exec --add-dir "$HOME/.lumos/report" --sandbox workspace-write \
 - **Personal and sandbox only.** Work sources (internal wikis, tickets, private MCP servers) are not supported yet.
 - **Codex model.** The `model` in `~/.codex/config.toml` must be available to your account, for spawned workers too. Pass `-m <model>` if it is not.
 - **Codex agents are copies.** After `git pull`, rerun the installer or Codex keeps the old worker briefs.
-- **Validation is local.** `validate.py` checks that local sources exist at the cited lines and that URLs are well formed; it does not re-fetch URLs. The verifier re-opens key sources during the run.
+- **Validation is local.** `validate.py` checks that local sources exist at the cited lines and that URLs are well formed; it does not re-fetch URLs. The reviewer re-opens key sources during the run.
+- **The reviewer is verified in sandbox mode only.** Both hosts ran one-round and two-round research with it. Live personal research with the reviewer has not been run yet.
 - **Fetch counts are self-reported** by workers against the budget.
 - The archive supports browsing and search. Resuming a previous run is still deferred.
 - Verified on macOS only.
 
 ## How it works
 
-The host runs the skill. The main session is the orchestrator: it plans, dispatches four worker subagents, merges their evidence through `session.py` as the only writer, verifies it, and writes the report. See the [editorial design](docs/editorial-design.md) and [implementation specification](docs/editorial-spec.md).
+The host runs the skill. The main session is the orchestrator: it plans, dispatches four worker subagents, merges their evidence through `session.py` as the only writer, and writes the report. After every round a separate `lumos-verifier` agent checks the evidence against its sources and decides whether another round is needed. It sees the question, claims, quotes and sources, but no draft answer. If it cannot run, the orchestrator reviews the evidence itself and the report says so. See the [reviewer design](docs/reviewer-design.md), the [editorial design](docs/editorial-design.md) and [implementation specification](docs/editorial-spec.md).
 
 ## Development
 
