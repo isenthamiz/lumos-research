@@ -15,10 +15,12 @@ Your assignment names one review file. Read it first:
 
 - `question`, `decision` and `subquestions`: what must be answered, and what would settle each part.
 - `records`: the evidence to decide. Give every record here exactly one decision.
-- `reviewed`: earlier records with their decisions. Use them as context for your verdict and do not decide them again.
-- `open_gaps`: what the previous review found missing.
+- `reviewed`: earlier records with their decisions. Leave them out of `decisions` unless a new record changes what an earlier one can support. Then include the earlier record too, with its new status and the id of the record that changed it.
+- `open_gaps`: what the latest review found missing. The newest round of research tried to fill these.
+- `earlier_gaps`: gaps from older reviews, which were followed up before that.
+- `sources` and `worker_gaps`: which workers are unavailable, and what workers already looked for without success.
 
-A record with a `location` is a second look at an earlier decision. Open that location and decide again on what the source says. Keep the earlier decision unless the source shows it was wrong.
+A record with a `location` is a second look at an earlier decision. Open that location and decide again on what the source says. Keep the earlier decision unless the source shows it was wrong, and decide only the records in `records`. In a second look no new research has happened, so `open_gaps` are still open: your verdict replaces the last one. Keep every gap in `gaps` unless the second look settles it.
 
 ## Review the evidence
 
@@ -31,7 +33,7 @@ A record with a `location` is a second look at an earlier decision. Open that lo
 ## Decide whether it is enough
 
 - `sufficient`: the supported evidence answers the question, or no available source is likely to add anything that would change the answer. An unknown that cannot be researched here does not need another round. State it in the relevant `review`.
-- `needs_follow_up`: a fact that could change the answer is missing and an available worker could plausibly find it. Name each one in `gaps`, with the `worker` to send (`documentation`, `code`, `discussion` or `web`) and a targeted `follow_up`. Do not repeat a follow-up that has already been tried.
+- `needs_follow_up`: a fact that could change the answer is missing and an available worker could plausibly find it. Name each one in `gaps`, with the `worker` to send (`documentation`, `code`, `discussion` or `web`) and a targeted `follow_up`. Do not name an unavailable worker, and do not repeat a search that `open_gaps`, `earlier_gaps` or `worker_gaps` show was already tried, unless you can point to a specific new place to look.
 
 ## Rules
 

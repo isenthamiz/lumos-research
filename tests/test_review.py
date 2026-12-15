@@ -131,7 +131,8 @@ class ReviewFlowTests(SandboxSession):
         self.assertEqual(path, self.session / "work" / "review-packet-r1.json")
         packet = json.loads(path.read_text())
         self.assertEqual(set(packet), {"question", "decision", "environment", "fixtures", "repository", "round",
-                                       "subquestions", "records", "reviewed", "open_gaps"})
+                                       "subquestions", "records", "reviewed", "open_gaps", "earlier_gaps",
+                                       "sources", "worker_gaps"})
         self.assertEqual(packet["fixtures"], str(FIXTURES))
         self.assertEqual(packet["subquestions"], [{"task": "retry-policy", "subquestion": "What does the config set?",
                                                    "evidence_requirement": "The config line."}])
@@ -199,6 +200,38 @@ class ReviewFlowTests(SandboxSession):
         self.call("packet", "--round", 1, "--recheck", "EV-001=again", ok=False)
         self.review({**RESULT, "decisions": [{**changed, "status": "supported"}]}, "--recheck", ok=False)
         self.assertEqual(self.load("evidence.json")[0]["status"], "disputed")
+
+    def test_recheck_shows_the_gaps_it_could_replace(self):
+        self.review(RESULT)
+        self.assertEqual(self.packet("--recheck", "EV-001=line 4")["open_gaps"], [GAP])
+
+    def test_new_evidence_can_change_an_earlier_decision(self):
+        self.review(RESULT)
+        self.merge(2)
+        self.review({"verdict": "sufficient", "gaps": [], "decisions": [
+            {"id": "EV-002", "status": "supported", "review": "Deployed value found."},
+            {"id": "EV-001", "status": "disputed", "review": "EV-002 contradicts it."}]}, number=2)
+        self.assertEqual([r["status"] for r in self.load("evidence.json")], ["disputed", "supported"])
+        self.assertEqual([r["counts"] for r in self.load("plan.json")["reviews"]], [
+            {"supported": 0, "disputed": 1, "rejected": 0}, {"supported": 1, "disputed": 0, "rejected": 0}])
+
+    def test_packet_shows_what_is_unavailable_or_already_tried(self):
+        searched = {"source": "release notes", "reason": "searched, absent"}
+        self.call("plan", self.write("sources.json", {"sources": {"web": "unavailable: refused"}, "gaps": [searched]}))
+        self.review(RESULT)
+        self.merge(2, records=0)
+        second = {**GAP, "missing": "Default value"}
+        self.review({"verdict": "needs_follow_up", "gaps": [second], "decisions": []}, number=2)
+        self.merge(3, records=0)
+        packet = self.packet(number=3)
+        self.assertEqual(packet["sources"], {"web": "unavailable: refused"})
+        self.assertEqual(packet["worker_gaps"], [searched])
+        self.assertEqual((packet["open_gaps"], packet["earlier_gaps"]), ([second], [GAP]))
+
+    def test_review_prints_the_whole_follow_up(self):
+        out = self.review(RESULT)
+        for text in ("retry-policy", "code", "Deployed value", "Find the deployed configuration"):
+            self.assertIn(text, out)
 
     def test_self_review_is_recorded(self):
         self.review(RESULT, "--reviewer", "self")

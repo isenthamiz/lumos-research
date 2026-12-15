@@ -208,7 +208,8 @@ def cmd_packet(args):
             if r["status"] == "pending"
         ]
     ids = {r["id"] for r in chosen}
-    earlier = [r for r in plan.get("reviews", []) if r["round"] < args.round]
+    # A recheck replaces this round's verdict, so the reviewer must see the gaps it would drop.
+    past = [r for r in plan.get("reviews", []) if r["round"] < args.round or locations]
     packet = {
         **{k: plan.get(k) for k in ("question", "decision", "environment", "fixtures", "repository")},
         "round": args.round,
@@ -221,7 +222,10 @@ def cmd_packet(args):
             for r in records
             if r["status"] != "pending" and r["id"] not in ids
         ],
-        "open_gaps": earlier[-1]["gaps"] if earlier else [],
+        "open_gaps": past[-1]["gaps"] if past else [],
+        "earlier_gaps": [gap for review in past[:-1] for gap in review["gaps"]],
+        "sources": plan["sources"],
+        "worker_gaps": plan["gaps"],
     }
     path = _packet_path(session, args.round, locations)
     _write(path, packet)
@@ -240,14 +244,16 @@ def cmd_review(args):
         if entry is None:
             sys.exit(f"round {args.round} has no review to recheck")
         expected = {r["id"] for r in _read(_packet_path(session, args.round, True))["records"]}
+        revisable = set()
         _recheckable(plan, records, expected)
     else:
         if entry is not None:
             sys.exit(f"round {args.round} was already reviewed")
         expected = {r["id"] for r in records if r["status"] == "pending"}
+        revisable = {r["id"] for r in records} - expected
         entry = {"round": args.round, "reviewer": args.reviewer, "rechecked": []}
         reviews.append(entry)
-    errors = validate.validate_review(result, expected)
+    errors = validate.validate_review(result, expected, revisable)
     if errors:
         sys.exit("\n".join(errors))
     by_id = {r["id"]: r for r in records}
@@ -271,7 +277,7 @@ def cmd_review(args):
     print(f"round {args.round}: {entry['verdict']} ({entry['reviewer']} review)")
     print(", ".join(f"{k}: {v}" for k, v in entry["counts"].items()))
     for gap in entry["gaps"]:
-        print(f"gap for {gap['worker']}: {gap['missing']}")
+        print(f"gap for {gap['worker']} ({gap['task']}): {gap['missing']}. Follow-up: {gap['follow_up']}")
 
 
 def cmd_publish(args):

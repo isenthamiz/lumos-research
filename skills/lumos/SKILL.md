@@ -115,7 +115,7 @@ Every merged round gets one independent review, including the last. The reviewer
    python3 $SKILL_DIR/scripts/session.py review <session> <session>/work/r<round>-verifier.md --round <round>
    ```
 
-If the agent fails or the command refuses its result, launch the reviewer once more and include the error. If that fails too, follow `roles/verifier.md` yourself, save the same JSON, and add `--reviewer self` to the `review` command. The report's `limits` must then say the evidence was "not independently reviewed".
+If the agent fails or the command refuses its result, run `packet` again in case evidence was merged meanwhile, then launch the reviewer once more and include the error. If that fails too, follow `roles/verifier.md` yourself, save the same JSON, and add `--reviewer self` to the `review` command. The report's `limits` must then say the evidence was "not independently reviewed".
 
 Never edit a decision or the saved message. If a decision looks wrong, ask for one second look per record. Run `packet` again with `--recheck "EV-001=<exact place in the source to check>"` for each record, launch the reviewer on the new file, save its message as `r<round>-verifier-recheck.md`, and apply it with `review ... --round <round> --recheck`. That decision is final.
 

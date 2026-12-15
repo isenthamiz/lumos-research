@@ -114,8 +114,11 @@ def _validate_verdict(verdict, gaps):
     return errors
 
 
-def validate_review(result, expected_ids):
-    """Return errors for a reviewer's result, which must decide exactly expected_ids."""
+def validate_review(result, expected_ids, reviewed_ids=()):
+    """Return errors for a reviewer's result.
+
+    It must decide every one of expected_ids and may change decisions on reviewed_ids.
+    """
     if not isinstance(result, dict):
         return ["review: result must be a JSON object"]
     errors = _validate_verdict(result.get("verdict"), result.get("gaps"))
@@ -131,7 +134,7 @@ def validate_review(result, expected_ids):
         if rid in seen:
             errors.append(f"review: {rid} has more than one decision")
         seen.add(rid)
-        if rid not in expected_ids:
+        if rid not in expected_ids and rid not in reviewed_ids:
             errors.append(f"review: {rid} is not awaiting a decision")
         if decision.get("status") not in ("supported", "disputed", "rejected"):
             errors.append(f"review: {rid} must be supported, disputed or rejected")
