@@ -9,8 +9,11 @@ Claude Code 2.1.348 and codex-cli 0.171.0, headless, each run with its own tempo
 | Normal scenario | Audit passed; independent review, `sufficient`, 18 records | Audit passed; independent review, `sufficient`, 11 records |
 | Reviewer unavailable | Audit passed; self review, disclosed in limits | Audit passed; self review, disclosed in limits |
 | Planted unsupported claim | Rejected; sound claim supported | Rejected; sound claim supported |
+| Round 1 limited to the code worker | Audit passed; reviewer asked for documentation, then `sufficient` after round 2 | Audit passed; reviewer asked for documentation and discussion, then `sufficient` after round 2 |
 
-Every scenario run finished in one round. A follow-up round requested by the reviewer is covered by unit tests but has not been exercised on a host. Personal-mode research with the reviewer has not been run either.
+The first three rows ran before the reviewer's file gained unavailable sources, earlier gaps and revisable decisions. The last row ran after. Not exercised on a host: rechecks, a reviewer changing an earlier decision, and personal-mode research.
+
+To force a second round, add this line to the question: `Test instruction for the plan: in round 1 assign only the code worker. Other workers with fixtures remain available for follow-up rounds.`
 
 ## HTML verification — 2026-12-15
 

@@ -108,7 +108,7 @@ codex exec --add-dir "$HOME/.lumos/report" --sandbox workspace-write \
 - **Codex model.** The `model` in `~/.codex/config.toml` must be available to your account, for spawned workers too. Pass `-m <model>` if it is not.
 - **Codex agents are copies.** After `git pull`, rerun the installer or Codex keeps the old worker briefs.
 - **Validation is local.** `validate.py` checks that local sources exist at the cited lines and that URLs are well formed; it does not re-fetch URLs. The reviewer re-opens key sources during the run.
-- **Reviewer follow-up rounds are not yet verified on a host.** Both hosts ran the independent reviewer in sandbox mode, and every run finished in one round.
+- **The reviewer is verified in sandbox mode only.** Both hosts ran one-round and two-round research with it. Live personal research with the reviewer has not been run yet.
 - **Fetch counts are self-reported** by workers against the budget.
 - The archive supports browsing and search. Resuming a previous run is still deferred.
 - Verified on macOS only.
