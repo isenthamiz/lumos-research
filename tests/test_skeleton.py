@@ -156,6 +156,20 @@ class WrapperTests(unittest.TestCase):
         sandbox = outputs[build_wrappers.CLAUDE_OUT / "lumos-web-sandbox.md"]
         self.assertIn("tools: Read, Grep, Glob\n", sandbox)
 
+    def test_reviewer_has_both_hosts_and_a_sandbox_variant(self):
+        outputs = build_wrappers.build()
+        tools = {"": "Bash, Read, Grep, Glob, WebFetch", "-sandbox": "Read, Grep, Glob"}
+        for suffix, allowed in tools.items():
+            name = f"lumos-verifier{suffix}"
+            claude = outputs[build_wrappers.CLAUDE_OUT / f"{name}.md"]
+            codex = tomllib.loads(outputs[build_wrappers.CODEX_OUT / f"{name}.toml"])
+            self.assertIn(f"name: {name}\n", claude)
+            self.assertIn(f"tools: {allowed}\n", claude)
+            self.assertEqual(codex["name"], name)
+            for text in (claude, codex["developer_instructions"]):
+                self.assertIn("needs_follow_up", text)
+                self.assertNotIn("## Worker contract", text)  # reviewers must not return new evidence
+
     def test_every_role_is_copied_into_the_skill(self):
         names = {p.stem for p in build_wrappers.build() if p.parent == build_wrappers.ROLES_OUT}
         self.assertEqual(names, set(build_wrappers.ROLES))

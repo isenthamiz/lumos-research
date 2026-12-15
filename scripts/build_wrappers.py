@@ -4,6 +4,7 @@
 Outputs (all generated, never edited by hand):
   hosts/claude/agents/lumos-<worker>[-sandbox].md   Claude Code subagents
   hosts/codex/agents/lumos-<worker>[-sandbox].toml  Codex subagents
+  (the verifier gets the same four files, without the worker contract)
   skills/lumos/roles/<role>.md             briefs the orchestrator reads
 
 Usage: build_wrappers.py [--check]
@@ -29,6 +30,11 @@ SANDBOX_PREAMBLE = (
     "**Sandbox mode.** This run uses local fixtures only. Read files under the fixtures "
     "directory named in your assignment, and make no web, GitHub or network requests.\n\n"
 )
+REVIEWER_SANDBOX_PREAMBLE = (
+    "**Sandbox mode.** This run uses local fixtures only. Read the one review file named in your "
+    "assignment and files under its fixtures directory. Read nothing else, and make no web, GitHub "
+    "or network requests.\n\n"
+)
 
 
 def generated_notice(source):
@@ -51,10 +57,10 @@ def parse_brief(path):
             raise ValueError(f"{path}: frontmatter needs '{key}'")
     if meta["name"] != path.stem:
         raise ValueError(f"{path}: name '{meta['name']}' must match the file name")
-    if meta["kind"] not in ("worker", "orchestrator"):
-        raise ValueError(f"{path}: kind must be 'worker' or 'orchestrator'")
-    if meta["kind"] == "worker" and not meta.get("tools"):
-        raise ValueError(f"{path}: workers need 'tools'")
+    if meta["kind"] not in ("worker", "reviewer", "orchestrator"):
+        raise ValueError(f"{path}: kind must be 'worker', 'reviewer' or 'orchestrator'")
+    if meta["kind"] != "orchestrator" and not meta.get("tools"):
+        raise ValueError(f"{path}: workers and reviewers need 'tools'")
     return meta, body.lstrip("\n")
 
 
@@ -99,14 +105,18 @@ def build():
         if meta["kind"] == "orchestrator":
             outputs[ROLES_OUT / f"{role}.md"] = generated_notice(source) + body
             continue
-        full = body.rstrip("\n") + "\n\n" + contract
+        if meta["kind"] == "reviewer":
+            full, sources, label, preamble = body, source, role, REVIEWER_SANDBOX_PREAMBLE
+        else:
+            full = body.rstrip("\n") + "\n\n" + contract
+            sources = f"{source} and skills/lumos/reference/worker-contract.md"
+            label, preamble = f"{role} worker", SANDBOX_PREAMBLE
         outputs[ROLES_OUT / f"{role}.md"] = generated_notice(source) + full
-        sources = f"{source} and skills/lumos/reference/worker-contract.md"
-        base = f"Lumos {role} worker. {meta['description']} Use only for assignments from the lumos skill."
-        sandbox = f"Lumos {role} worker for sandbox runs: local fixtures only, no network. Use only for sandbox assignments from the lumos skill."
+        base = f"Lumos {label}. {meta['description']} Use only for assignments from the lumos skill."
+        sandbox = f"Lumos {label} for sandbox runs: local fixtures only, no network. Use only for sandbox assignments from the lumos skill."
         variants = (
             (f"lumos-{role}", base, meta["tools"], full),
-            (f"lumos-{role}-sandbox", sandbox, SANDBOX_TOOLS, SANDBOX_PREAMBLE + full),
+            (f"lumos-{role}-sandbox", sandbox, SANDBOX_TOOLS, preamble + full),
         )
         for name, description, tools, text in variants:
             outputs[CLAUDE_OUT / f"{name}.md"] = claude_agent(name, description, tools, text, sources)
