@@ -31,6 +31,26 @@ QUOTED_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
 CODEX_WEB_RE = re.compile(r"""\b(q|ref_id)\s*:\s*["'`]((?:https?://|[^"'`]*\s)[^"'`]*)["'`]""")
 SESSION_RE = re.compile(r"(/[^\s'\";]+/report/(?:personal|sandbox)/\d{8}-\d{6}-[a-z0-9-]+)")
 
+PACKET_RE = re.compile(r"/report/sandbox/\d{8}-\d{6}-[a-z0-9-]+/work/review-packet-r\d+(-recheck)?\.json$")
+
+
+def readable(path, fixtures):
+    """True for a fixture or the review file a sandbox reviewer is given."""
+    target = Path(path).resolve()
+    return target.is_relative_to(fixtures) or bool(PACKET_RE.search(str(target)))
+
+
+def review_problems(plan, agents):
+    """Return problems when saved reviews do not match the reviewers launched."""
+    reviews = plan.get("reviews", [])
+    if not reviews:
+        return ["evidence was never reviewed"]
+    launches = sum(a in ("lumos-verifier", "lumos-verifier-sandbox") for a in agents)
+    independent = sum(r["reviewer"] == "independent" for r in reviews)
+    if launches < independent:
+        return [f"{independent} independent review(s) saved but {launches} reviewer(s) launched"]
+    return []
+
 
 class Run:
     def __init__(self, live=False):
@@ -90,7 +110,7 @@ def read_claude(log_path, fixtures, live=False):
                 path = tool_input.get("file_path") or tool_input.get("path") or ""
                 run.calls.append((caller, name, path))
                 if not live and caller == "worker" and name in ("Read", "Grep", "Glob") and path:
-                    if not Path(path).resolve().is_relative_to(fixtures):
+                    if not readable(path, fixtures):
                         run.problems.append(f"worker {name} outside fixtures: {path}")
     return run
 
@@ -189,6 +209,9 @@ def main(argv=None):
         print(f"session: {session}")
         plan = json.loads((session / "plan.json").read_text())
         print(f"execution: {plan.get('execution')}; rounds: {len(plan.get('rounds', []))} of {plan['budget']['rounds']}")
+        for review in plan.get("reviews", []):
+            print(f"review of round {review['round']}: {review['reviewer']}, {review['verdict']}, {review['counts']}")
+        run.problems += review_problems(plan, run.agents)
         print(f"sources: {plan.get('sources')}")
         print(f"gaps: {len(plan.get('gaps', []))}")
         records = json.loads((session / "evidence.json").read_text())

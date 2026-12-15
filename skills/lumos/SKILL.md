@@ -5,9 +5,9 @@ description: Cited, evidence-backed research on a developer's technical question
 
 # Lumos
 
-You are the **orchestrator**. You plan, dispatch workers, merge their evidence, verify it and write the report. You are the only writer of session files. `$SKILL_DIR` below is the directory holding this file. Run each script as its own `python3` command with absolute paths, so host permission rules can match it.
+You are the **orchestrator**. You plan, dispatch workers, merge their evidence, have an independent reviewer check it and write the report. You are the only writer of session files. `$SKILL_DIR` below is the directory holding this file. Run each script as its own `python3` command with absolute paths, so host permission rules can match it.
 
-Role briefs live in `$SKILL_DIR/roles/`. Read `planner.md`, `verifier.md` and `report-writer.md` when you reach those steps; you play those roles yourself.
+Role briefs live in `$SKILL_DIR/roles/`. Read `planner.md` and `report-writer.md` when you reach those steps; you play those roles yourself. A separate agent plays the verifier.
 
 ## Arguments
 
@@ -91,13 +91,40 @@ python3 $SKILL_DIR/scripts/session.py merge <session> --round <round> <session>/
 
 A single worker that fails, times out or is refused while others run becomes a **gap**: record it with a `plan` update holding `{"gaps": [{"source": "<worker>", "reason": "..."}]}`, mark it unavailable in `sources`, and continue with the other workers' evidence. Its assignment stays unanswered in this run; the report names the gap rather than filling it with another worker or with your own reading.
 
-## 4. Verify
+## 4. Review
 
-Follow `roles/verifier.md` over every pending record in `<session>/evidence.json`. Write decisions to `<session>/work/review-r<round>.json` as `[{"id": "EV-001", "status": "supported", "review": "..."}]` and apply them with `session.py review <session> <file>`.
+Every merged round gets one independent review, including the last. The reviewer judges evidence it did not gather, so keep your own view out of it.
+
+1. Write the review file. The command prints its path:
+
+   ```bash
+   python3 $SKILL_DIR/scripts/session.py packet <session> --round <round>
+   ```
+
+2. Launch one `lumos-verifier` subagent, or `lumos-verifier-sandbox` in sandbox mode, the same way as a worker. Count it as an active agent in progress updates. Give it only this assignment. Add no summary, expected answer or opinion:
+
+   ```text
+   environment: <personal|sandbox>
+   fixtures: <absolute fixtures dir, sandbox only>
+   review file: <printed path>
+   ```
+
+3. Save its final message unchanged to `<session>/work/r<round>-verifier.md` and apply it:
+
+   ```bash
+   python3 $SKILL_DIR/scripts/session.py review <session> <session>/work/r<round>-verifier.md --round <round>
+   ```
+
+If the agent fails or the command refuses its result, launch the reviewer once more and include the error. If that fails too, follow `roles/verifier.md` yourself, save the same JSON, and add `--reviewer self` to the `review` command. The report's `limits` must then say the evidence was "not independently reviewed".
+
+Never edit a decision or the saved message. If a decision looks wrong, ask for one second look per record. Run `packet` again with `--recheck "EV-001=<exact place in the source to check>"` for each record, launch the reviewer on the new file, save its message as `r<round>-verifier-recheck.md`, and apply it with `review ... --round <round> --recheck`. That decision is final.
 
 ## 5. Follow up or stop
 
-Start another round (back to step 3, assigning only the material gaps the verifier named) when all of these hold: a material gap remains, the round budget is not spent, and `merge` did not report the fetch budget reached. Otherwise stop gathering; remaining gaps go in the report.
+The `review` command prints the verdict and any gaps.
+
+- `sufficient`: stop gathering and write the report.
+- `needs_follow_up`: if the round budget is not spent and `merge` did not report the fetch budget reached, return to step 3 for the next round. Assign only the printed gaps, to the workers they name. Leave the original `assignments` in the plan unchanged. Otherwise stop, set `partial` to `true` in the article and list the gaps in `limits`.
 
 ## 6. Report
 
