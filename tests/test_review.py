@@ -132,7 +132,7 @@ class ReviewFlowTests(SandboxSession):
         packet = json.loads(path.read_text())
         self.assertEqual(set(packet), {"question", "decision", "environment", "fixtures", "repository", "round",
                                        "subquestions", "records", "reviewed", "open_gaps", "earlier_gaps",
-                                       "sources", "worker_gaps"})
+                                       "sources", "worker_gaps", "evidence_rules"})
         self.assertEqual(packet["fixtures"], str(FIXTURES))
         self.assertEqual(packet["subquestions"], [{"task": "retry-policy", "subquestion": "What does the config set?",
                                                    "evidence_requirement": "The config line."}])

@@ -1,5 +1,17 @@
 # Acceptance scenario: retry policy
 
+## Research profile verification — 2026-12-16
+
+Claude Code 2.1.348 and codex-cli 0.171.0, headless, each run with its own temporary library. No profile was built in yet, so these runs used a temporary one, since removed. It asked for a `config-scope` assignment and a version table, and ruled that discussion threads do not count.
+
+| Run | Claude Code | Codex |
+| --- | --- | --- |
+| With the profile | Chosen by the planner; audit passed | Set with `--profile`; audit passed |
+| Without a profile | Audit passed; chat did not say that no profile fit | Audit passed; chat said no profile fit |
+| Planted forum claim, reviewer only | Rejected, naming the rule; config claim supported | Rejected, naming the rule; config claim supported |
+
+With the profile, both hosts planned `config-scope`, skipped the discussion worker and included the table. The planted check was run separately because neither profile run produced a forum record. Not exercised on a host: the private search rule, which needs a personal-mode run.
+
 ## Independent reviewer verification — 2026-12-15
 
 Claude Code 2.1.348 and codex-cli 0.171.0, headless, each run with its own temporary library.
