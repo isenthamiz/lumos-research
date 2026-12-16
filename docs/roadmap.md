@@ -57,6 +57,16 @@ Python MCP server with SQLite for session history, evidence retrieval, review de
 - Richer source configuration, including the work environment.
 - Evaluation against a single-worker baseline with equal search budgets, comparing coverage, citation support, latency and cost. Worker model choice is tuned here.
 
+## [v0.4](https://github.com/isenthamiz/lumos-research/milestone/4): research profiles and monitoring
+
+Let users research a decision once and learn when new evidence changes the answer. This milestone builds on the current file library and does not depend on v0.2 or v0.3.
+
+- Offer profiles for engineering, technology trends, purchases, parenting, travel, learning and decision reviews. Each guides the planner's questions, source priorities and comparison criteria within the selected environment's permissions.
+- Let users watch a saved question, choose a schedule and define what matters. For example, revisit a home NAS shortlist monthly and flag a new recommendation only if it meets the original budget and storage requirements. Allow users to pause or stop a watch.
+- Compare reviewed findings with the last report the user was told about: the original, or the one behind the latest alert. Unchanged checks do not move this baseline, so slow drift is still caught. Cite the previous and current evidence for each material change and explain its effect on the recommendation. Suppress repeat alerts for unchanged findings. Flag incomplete checks and keep the baseline.
+
+**Done when** a sandbox replay with local fixtures demonstrates an unchanged result, a reversal backed by new evidence and an unavailable source. Verify that citations resolve across runs, the partial check preserves the baseline and a paused watch skips its next scheduled run.
+
 ## Deferred
 
 Dynamic plugin discovery, independent model orchestration and a web dashboard.
