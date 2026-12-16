@@ -86,6 +86,8 @@ Ask whether a sample service retries failed requests. Supply a guide claiming fi
 - **v0.2** — Python MCP server with SQLite for session history, evidence retrieval, review decisions and report storage. Preserve v0.1 IDs and support importing existing sessions.
 - **v0.3** — Resume and follow-up research, richer source configuration and evaluation against a single-worker baseline with equal search budgets. Compare coverage, citation support, latency and cost.
 
+- **v0.4** — Research profiles and opt-in monitoring of saved questions. Report material changes with citations and flag gaps in coverage.
+
 Dynamic plugin discovery, independent model orchestration and a web dashboard are deferred. The first release should work with the host's existing model access.
 
 The detailed plan, with done criteria per step, is in [docs/roadmap.md](docs/roadmap.md); the agreed v0.1 architecture is in [docs/design.md](docs/design.md).
