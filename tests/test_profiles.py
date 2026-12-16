@@ -107,6 +107,16 @@ class FormatTests(ProfileSession):
             profiles.load("../outside")
 
 
+class BuiltInTests(unittest.TestCase):
+    def test_every_built_in_profile_loads_under_its_own_name(self):
+        self.assertIn("engineering", profiles.names())
+        for name in profiles.names():
+            with self.subTest(name):
+                profiles.load(name)
+                text = (profiles.DIR / f"{name}.md").read_text(encoding="utf-8")
+                self.assertIn(f"\nname: {name}\n", text)
+
+
 class SelectionTests(ProfileSession):
     def test_lists_names_and_descriptions(self):
         error, out = self.call("profiles")

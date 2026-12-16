@@ -55,7 +55,9 @@ Optional flags after the question (defaults verified; overrides not yet exercise
 | `--rounds N` | Rounds, including the first | 3 |
 | `--fetches N` | Total source fetches | 40 |
 
-**Profiles.** A profile adapts the research to one kind of question: what to ask, which sources count and what the report must cover. The plan message names the profile in use. No profiles are built in yet, so every question currently gets a general run.
+**Profiles.** A profile adapts the research to one kind of question: what to ask, which sources count and what the report must cover. The plan message names the profile in use. A question that fits no profile gets a general run. Built in so far:
+
+- `engineering`: how software behaves, or which technical approach to take.
 
 **Permissions.** Workers search the web, fetch pages, run `gh` read-only and read the current repository. Approve those when asked, or allow them up front. In Codex, live research needs web search and network access, for example `codex --sandbox workspace-write -c web_search='"live"' -c sandbox_workspace_write.network_access=true`. A worker that is refused a tool records the gap rather than guessing.
 
