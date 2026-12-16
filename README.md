@@ -58,6 +58,7 @@ Optional flags after the question (defaults verified; overrides not yet exercise
 **Profiles.** A profile adapts the research to one kind of question: what to ask, which sources count and what the report must cover. The plan message names the profile in use. A question that fits no profile gets a general run. Built in so far:
 
 - `engineering`: how software behaves, or which technical approach to take.
+- `purchases`: which product to buy, compared against your budget, must-haves and region.
 
 **Permissions.** Workers search the web, fetch pages, run `gh` read-only and read the current repository. Approve those when asked, or allow them up front. In Codex, live research needs web search and network access, for example `codex --sandbox workspace-write -c web_search='"live"' -c sandbox_workspace_write.network_access=true`. A worker that is refused a tool records the gap rather than guessing.
 
@@ -132,4 +133,4 @@ python3 -m unittest discover tests    # includes the wrapper freshness check
 
 Role briefs in `agents/` are the source of truth; `hosts/` and `skills/lumos/roles/` are generated. A profile is one file, `skills/lumos/profiles/<name>.md`. It starts with frontmatter holding `name` and `description` (the planner chooses by the description), followed by three sections: `## Planning` for the planner, `## Evidence rules` for the workers and the reviewer, and `## Report` for the report writer. `python3 skills/lumos/scripts/session.py profiles` lists the profiles and fails if one is incomplete.
 
-The acceptance scenarios and the exact commands used to verify each host are in [tests/acceptance/](tests/acceptance/): a sandbox fixture run with no network access ([retry-policy.md](tests/acceptance/retry-policy.md)) and live runs ([live-runs.md](tests/acceptance/live-runs.md)). `tests/acceptance/audit_run.py` audits a run's log on either host.
+The acceptance scenarios and the exact commands used to verify each host are in [tests/acceptance/](tests/acceptance/): sandbox fixture runs with no network access ([retry-policy.md](tests/acceptance/retry-policy.md), [home-nas.md](tests/acceptance/home-nas.md)) and live runs ([live-runs.md](tests/acceptance/live-runs.md)). `tests/acceptance/audit_run.py` audits a run's log on either host.
