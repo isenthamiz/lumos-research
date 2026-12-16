@@ -26,3 +26,4 @@ Check the changed workflow through its normal entry point where available. Confi
 
 - Edit role briefs in `agents/` and the worker contract in `skills/lumos/reference/`, then run `python3 scripts/build_wrappers.py`. Files under `hosts/` and `skills/lumos/roles/` are generated. Rerun `python3 scripts/install.py --host codex` afterwards: Codex agents are installed as copies, not links.
 - Run `python3 -m unittest discover tests` before finishing; it includes the wrapper freshness check.
+- In a Git worktree, unit tests check the worktree, but `/lumos` and `$lumos` run whichever checkout is installed. Before testing a worktree on a host, run `python3 scripts/install.py --uninstall` in the installed checkout, then `python3 scripts/install.py` in the worktree. Reverse this when finished, and before removing the worktree. The installer cannot switch by itself yet (#33).
