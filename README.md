@@ -49,14 +49,17 @@ Optional flags after the question (defaults verified; overrides not yet exercise
 
 | Flag | Effect | Default |
 | --- | --- | --- |
+| `--profile <name>` | Use this research profile | Lumos picks one that fits, or none |
 | `--confirm` | Show the plan and wait for approval before workers start | Show and continue |
 | `--workers N` | Concurrent workers | 4 |
 | `--rounds N` | Rounds, including the first | 3 |
 | `--fetches N` | Total source fetches | 40 |
 
+**Profiles.** A profile adapts the research to one kind of question: what to ask, which sources count and what the report must cover. The plan message names the profile in use. No profiles are built in yet, so every question currently gets a general run.
+
 **Permissions.** Workers search the web, fetch pages, run `gh` read-only and read the current repository. Approve those when asked, or allow them up front. In Codex, live research needs web search and network access, for example `codex --sandbox workspace-write -c web_search='"live"' -c sandbox_workspace_write.network_access=true`. A worker that is refused a tool records the gap rather than guessing.
 
-**Privacy.** The current repository is read as a local source and cited as `path#Lnn` at its commit. Its code and identifiers are kept out of web searches.
+**Privacy.** The current repository is read as a local source and cited as `path#Lnn` at its commit. Its code and identifiers are kept out of web searches. Workers are told to search with general details only, such as "toddler" or "under $800", and to leave out people's names, exact birth dates, addresses and health details.
 
 ### Output
 
@@ -125,4 +128,6 @@ python3 scripts/install.py            # refresh installed Codex copies
 python3 -m unittest discover tests    # includes the wrapper freshness check
 ```
 
-Role briefs in `agents/` are the source of truth; `hosts/` and `skills/lumos/roles/` are generated. The acceptance scenarios and the exact commands used to verify each host are in [tests/acceptance/](tests/acceptance/): a sandbox fixture run with no network access ([retry-policy.md](tests/acceptance/retry-policy.md)) and live runs ([live-runs.md](tests/acceptance/live-runs.md)). `tests/acceptance/audit_run.py` audits a run's log on either host.
+Role briefs in `agents/` are the source of truth; `hosts/` and `skills/lumos/roles/` are generated. A profile is one file, `skills/lumos/profiles/<name>.md`. It starts with frontmatter holding `name` and `description` (the planner chooses by the description), followed by three sections: `## Planning` for the planner, `## Evidence rules` for the workers and the reviewer, and `## Report` for the report writer. `python3 skills/lumos/scripts/session.py profiles` lists the profiles and fails if one is incomplete.
+
+The acceptance scenarios and the exact commands used to verify each host are in [tests/acceptance/](tests/acceptance/): a sandbox fixture run with no network access ([retry-policy.md](tests/acceptance/retry-policy.md)) and live runs ([live-runs.md](tests/acceptance/live-runs.md)). `tests/acceptance/audit_run.py` audits a run's log on either host.

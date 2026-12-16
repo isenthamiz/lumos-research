@@ -177,6 +177,10 @@ def validate_plan(plan):
         errors.append(f"plan: environment must be one of {', '.join(ENVIRONMENTS)}")
     if env == "sandbox" and not _text(plan.get("fixtures")):
         errors.append("plan: sandbox runs need a 'fixtures' directory")
+    # Check the form only: a saved session stays valid after its profile is renamed or removed.
+    profile = plan.get("profile")
+    if profile is not None and not (isinstance(profile, str) and TASK_RE.fullmatch(profile)):
+        errors.append("plan: 'profile' must be null or a kebab-case name")
     budget = plan.get("budget")
     if not isinstance(budget, dict) or not all(
         isinstance(budget.get(k), int) and budget.get(k) > 0 for k in ("workers", "rounds", "fetches")

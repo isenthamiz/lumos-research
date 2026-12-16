@@ -2,6 +2,7 @@
 """Create and update Lumos session files. The orchestrator is the only caller.
 
 Subcommands:
+  profiles List the research profiles.
   init    Create a private library entry with plan.json and evidence.json.
   plan    Record the planner's decision, sources, assignments and execution mode.
   merge   Append worker outputs as pending evidence with new EV-### ids.
@@ -23,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import editorial
 import library
+import profiles
 import progress
 import validate  # noqa: E402
 
@@ -48,8 +50,17 @@ def _slug(text, limit=40):
     return slug[:limit].rstrip("-") or "research"
 
 
+def cmd_profiles(args):
+    for name in profiles.names():
+        print(f"{name}: {profiles.load(name)['description']}")
+    if not profiles.names():
+        print("no profiles available")
+
+
 def cmd_init(args):
     cwd = Path(args.root).resolve()
+    if args.profile:
+        profiles.load(args.profile)
     if args.env == "sandbox":
         if not args.fixtures:
             sys.exit("sandbox runs need --fixtures")
@@ -62,6 +73,7 @@ def cmd_init(args):
     plan = {
         "question": args.question,
         "environment": args.env,
+        "profile": args.profile,
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "fixtures": str(fixtures) if args.env == "sandbox" else None,
         "repository": {"root": repo_root, "revision": _git(["rev-parse", "HEAD"], base)}
@@ -88,10 +100,16 @@ def cmd_plan(args):
     session = Path(args.session)
     plan = _read(session / "plan.json")
     update = _read(args.file)
-    allowed = {"decision", "sources", "assignments", "execution", "gaps"}
+    allowed = {"decision", "sources", "assignments", "execution", "gaps", "profile"}
     unknown = set(update) - allowed
     if unknown:
         sys.exit(f"plan update has unknown keys {sorted(unknown)}; allowed: {sorted(allowed)}")
+    if "profile" in update:
+        saved = plan.get("profile")
+        if saved and update["profile"] != saved:
+            sys.exit(f"this session already uses profile {saved!r}")
+        if update["profile"] is not None:
+            profiles.load(update["profile"])
     if "gaps" in update:
         plan["gaps"].extend(update.pop("gaps"))
     if "sources" in update:
@@ -212,6 +230,7 @@ def cmd_packet(args):
     past = [r for r in plan.get("reviews", []) if r["round"] < args.round or locations]
     packet = {
         **{k: plan.get(k) for k in ("question", "decision", "environment", "fixtures", "repository")},
+        "evidence_rules": profiles.load(plan["profile"])["Evidence rules"] if plan.get("profile") else None,
         "round": args.round,
         "subquestions": [
             {k: a[k] for k in ("task", "subquestion", "evidence_requirement")} for a in plan["assignments"]
@@ -325,10 +344,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
+    p = sub.add_parser("profiles", help="list the research profiles")
+    p.set_defaults(func=cmd_profiles)
+
     p = sub.add_parser("init", help="create a session")
     p.add_argument("--question", required=True)
     p.add_argument("--env", choices=validate.ENVIRONMENTS, default="personal")
     p.add_argument("--fixtures")
+    p.add_argument("--profile", help="research profile; omit to let the planner choose")
     p.add_argument("--root", default=".", help="directory research was started from")
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--rounds", type=int, default=3)

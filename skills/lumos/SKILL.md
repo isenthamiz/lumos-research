@@ -16,16 +16,19 @@ Handle `pin <report-id>` and `unpin <report-id>` first. Run `python3 $SKILL_DIR/
 | Flag | Meaning | Default |
 | --- | --- | --- |
 | `--env sandbox --fixtures <dir>` | Test mode: local fixtures only, no network | `personal` |
+| `--profile <name>` | Research profile to use | the planner chooses |
 | `--confirm` | Wait for approval after showing the plan | continue |
 | `--workers N`, `--rounds N`, `--fetches N` | Budget: concurrent workers, rounds including the first, total source fetches | 4, 3, 40 |
 
 ## 1. Start the session
 
 ```bash
-python3 $SKILL_DIR/scripts/session.py init --question "<question>" --env <env> [--fixtures <dir>] [budget flags]
+python3 $SKILL_DIR/scripts/session.py init --question "<question>" --env <env> [--fixtures <dir>] [--profile <name>] [budget flags]
 ```
 
 It prints a private directory under `~/.lumos/report/<env>/`. Use the printed absolute path. Keep scratch files under its existing `work/` folder. If blocked request write access for the library. Never fall back to the repository.
+
+If it reports an unknown profile, show the user the available names and stop.
 
 ## Chat progress throughout the run
 
@@ -46,10 +49,13 @@ In **sandbox** mode, your own tool use follows the same rule as the workers: rea
 
 ## 2. Plan
 
+Choose the profile first. A **profile** adapts the research to one kind of question. It changes no permissions, roles or budget. With `--profile`, use that one. Otherwise run `python3 $SKILL_DIR/scripts/session.py profiles` and pick the one whose description fits the question, or none. Read a chosen profile at `$SKILL_DIR/profiles/<name>.md`. Its `## Planning` section guides this step, `## Evidence rules` goes to the workers, and `## Report` guides step 6.
+
 Follow `roles/planner.md`. Write the result to `<session>/work/plan-update.json`:
 
 ```json
 {
+  "profile": null,
   "decision": "Whether the sample service retries failed requests, and how many times.",
   "sources": {"documentation": "available", "code": "available", "discussion": "available", "web": "unavailable: no fixtures for this worker"},
   "assignments": [
@@ -60,7 +66,7 @@ Follow `roles/planner.md`. Write the result to `<session>/work/plan-update.json`
 }
 ```
 
-Record it with `session.py plan <session> <session>/work/plan-update.json`. Send the user a short text message listing the decision and assignments before dispatch. With `--confirm`, wait for approval; otherwise continue.
+`profile` is the chosen name, or `null` when none fits. Record the plan with `session.py plan <session> <session>/work/plan-update.json`. Before dispatch, send the user a short text message with the profile (or that no profile fits, so this is a general run), the decision and the assignments. With `--confirm`, wait for approval; otherwise continue.
 
 ## 3. Gather
 
@@ -78,6 +84,7 @@ Dispatch each assignment to its worker subagent, up to the worker budget at once
   task: <task id>
   subquestion: <subquestion>
   evidence requirement: <requirement>
+  evidence rules: <the profile's Evidence rules section, word for word, or none>
   fetch budget: <share of the remaining fetch budget>
   ```
 
@@ -128,7 +135,7 @@ The `review` command prints the verdict and any gaps.
 
 ## 6. Report
 
-Follow `roles/report-writer.md` and prepare `<session>/work/article.json`. Run:
+Follow `roles/report-writer.md`, and the profile's `## Report` section if there is one, and prepare `<session>/work/article.json`. Run:
 
 ```bash
 python3 $SKILL_DIR/scripts/session.py publish <session> --open
