@@ -1,5 +1,19 @@
 # Acceptance scenario: retry policy
 
+## Engineering profile verification — 2026-12-16
+
+Claude Code 2.1.348 and codex-cli 0.171.0, headless, one run each with its own library. The commands were those under [Run](#run), with this question: `We are moving from sample-service 2.x to 3.1. Should we rely on its built-in retries for failed requests, or add our own?`
+
+| Check | Claude Code | Codex |
+| --- | --- | --- |
+| Selection | Chosen by the planner | Set with `--profile engineering` |
+| Audit, including `validate.py` and no network calls | Passed | Passed |
+| Planning | Separate documentation and code assignments; unknown deployed setting recorded as a gap | Same |
+| Evidence rules | Forum thread recorded as an anecdote that adds no support | Same |
+| Report | Answer, trade-offs, version limits and what would change the advice | Same |
+
+The forum thread is the source the rules discount. The fixture has no benchmark, so the workload and date rule was not exercised. Claude Code did not name the profile in chat before dispatch; `plan.json` records it.
+
 ## Research profile verification — 2026-12-16
 
 Claude Code 2.1.348 and codex-cli 0.171.0, headless, each run with its own temporary library. No profile was built in yet, so these runs used a temporary one, since removed. It asked for a `config-scope` assignment and a version table, and ruled that discussion threads do not count.
