@@ -59,6 +59,7 @@ Optional flags after the question (defaults verified; overrides not yet exercise
 
 - `engineering`: how software behaves, or which technical approach to take.
 - `purchases`: which product to buy, compared against your budget, must-haves and region.
+- `trends`: how adoption and maintenance are changing and how much confidence to place in a forecast.
 
 **Permissions.** Workers search the web, fetch pages, run `gh` read-only and read the current repository. Approve those when asked, or allow them up front. In Codex, live research needs web search and network access, for example `codex --sandbox workspace-write -c web_search='"live"' -c sandbox_workspace_write.network_access=true`. A worker that is refused a tool records the gap rather than guessing.
 
