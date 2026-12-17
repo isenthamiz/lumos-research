@@ -109,7 +109,11 @@ class FormatTests(ProfileSession):
 
 class BuiltInTests(unittest.TestCase):
     def test_every_built_in_profile_loads_under_its_own_name(self):
-        self.assertLessEqual({"engineering", "purchases", "trends", "travel", "learning"}, set(profiles.names()))
+        expected = {
+            "decision-review", "engineering", "learning", "parenting",
+            "purchases", "travel", "trends",
+        }
+        self.assertLessEqual(expected, set(profiles.names()))
         for name in profiles.names():
             with self.subTest(name):
                 profiles.load(name)

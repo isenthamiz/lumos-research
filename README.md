@@ -62,6 +62,8 @@ Optional flags after the question (defaults verified; overrides not yet exercise
 - `trends`: how adoption and maintenance are changing and how much confidence to place in a forecast.
 - `travel`: which trip fits your dates, budget, party, mobility needs and entry requirements.
 - `learning`: what to study, in what order and which materials fit your goals and available time.
+- `decision-review`: whether the reasons for a past decision still hold.
+- `parenting`: age-specific guidance and family experiences, with stricter evidence for health and safety.
 
 **Permissions.** Workers search the web, fetch pages, run `gh` read-only and read the current repository. Approve those when asked, or allow them up front. In Codex, live research needs web search and network access, for example `codex --sandbox workspace-write -c web_search='"live"' -c sandbox_workspace_write.network_access=true`. A worker that is refused a tool records the gap rather than guessing.
 
