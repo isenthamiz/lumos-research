@@ -62,6 +62,7 @@ def initialize(name, plan):
             "state": "running",
             "created": plan["created"],
             "pinned": False,
+            "baseline": False,
             "project": Path(repo["root"]).name if repo else "Unassigned",
         },
     )
@@ -111,6 +112,8 @@ def manifest(path, running=False):
             return None
         if type(m.get("pinned")) is not bool or not isinstance(m.get("project"), str):
             return None
+        if type(m.get("baseline", False)) is not bool:
+            return None
         if not isinstance(m.get("created"), str) or datetime.fromisoformat(m["created"]).tzinfo is None:
             return None
         if running:
@@ -148,15 +151,31 @@ def entries():
     return results
 
 
+def set_baseline(path, enabled):
+    """Protect or release a published report without changing the user's pin."""
+    if type(enabled) is not bool:
+        raise ValueError("expected a boolean baseline flag")
+    with locked():
+        data = manifest(path)
+        if not data:
+            raise ValueError("expected a published Lumos report")
+        data["baseline"] = enabled
+        save(path / "session.json", data)
+
+
+def _protected(data):
+    return data["pinned"] or data.get("baseline", False)
+
+
 def rebuild(items, newest=None):
     ordered = sorted(items, key=lambda p: (p == newest, items[p]["published"], p.name), reverse=True)
     victims = []
     if newest:
-        candidates = [p for p in ordered if p.parent == newest.parent and not items[p]["pinned"]]
+        candidates = [p for p in ordered if p.parent == newest.parent and not _protected(items[p])]
         victims = candidates[LIMIT:]
     atomic(root() / "index.html", editorial.archive([items[p] for p in ordered if p not in victims]))
     for path in victims:
-        if manifest(path) != items[path] or items[path]["pinned"]:
+        if manifest(path) != items[path] or _protected(items[path]):
             print("Skipped changed report", path.name, file=sys.stderr)
             continue
         try:
@@ -183,6 +202,7 @@ def publish(path, html, article, partial):
         m = manifest(path, running=True)
         if not m:
             raise ValueError("expected a running Lumos session")
+        save(path / "article.json", article)
         atomic(path / "report.html", html)
         m.update(
             state="partial" if partial else "completed",

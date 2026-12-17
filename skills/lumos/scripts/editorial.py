@@ -187,8 +187,8 @@ def archive(items):
     <label>Project<select name="project"><option value="">All projects</option>{options}</select></label>
     <label>From<input type="date" name="start"></label><label>Until<input type="date" name="end"></label>
     <button type="reset">Reset</button></form>
-    <p>Each environment keeps all pinned reports and 30 recent unpinned reports.
-    Older unpinned reports may be removed on the next publication.</p>
+    <p>Each environment keeps pinned reports, protected baselines and the 30 newest remaining reports.
+    Older reports without protection may be removed on the next publication.</p>
     <p role="status"></p>"""
     for pin, heading in [(True, "Pinned"), (False, "Recent")]:
         body += f"<div class='group'><small>{heading}</small>"
