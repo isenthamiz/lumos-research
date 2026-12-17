@@ -153,14 +153,19 @@ def entries():
 
 def set_baseline(path, enabled):
     """Protect or release a published report without changing the user's pin."""
+    with locked():
+        set_baseline_locked(path, enabled)
+
+
+def set_baseline_locked(path, enabled):
+    """Update protection within a larger transaction holding the library lock."""
     if type(enabled) is not bool:
         raise ValueError("expected a boolean baseline flag")
-    with locked():
-        data = manifest(path)
-        if not data:
-            raise ValueError("expected a published Lumos report")
-        data["baseline"] = enabled
-        save(path / "session.json", data)
+    data = manifest(path)
+    if not data:
+        raise ValueError("expected a published Lumos report")
+    if data.get("baseline", False) != enabled:
+        save(path / "session.json", dict(data, baseline=enabled))
 
 
 def _protected(data):
