@@ -105,6 +105,13 @@ def render(data, records, plan):
     if not data["findings"]:
         raise ValueError("no findings")
     add("findings", "Findings", "".join(map(claim, data["findings"])))
+    if data.get("changes"):
+        body = ""
+        for change in data["changes"]:
+            body += f"<h3>{text(change['item'])}</h3>"
+            body += claim({"confidence": "Inferred", "text": change["text"] + " " + change["effect"],
+                           "ids": change["before"] + change["after"]})
+        add("changes", "Material changes", body)
     if data.get("conflicts"):
         add("conflicts", "Conflicts", "".join(claim(x, True) for x in data["conflicts"]))
     if data.get("table"):
@@ -151,7 +158,7 @@ ARTICLE_JS = """
 const all = s => [...document.querySelectorAll(s)];
 const modal = document.querySelector('dialog');
 all('[data-cite]').forEach(a => a.onclick = e => {
-  const ref = document.querySelector(a.hash);
+  const ref = document.getElementById(a.hash.slice(1));
   ref.open = true;
   if (!modal.showModal) return;
   e.preventDefault();
@@ -172,7 +179,7 @@ document.querySelector('#copy').onclick = async function(){
 };
 const links = all('nav a');
 function mark(){
-  const active = links.filter(a => document.querySelector(a.hash).getBoundingClientRect().top<=120).pop() || links[0];
+  const active = links.filter(a => document.getElementById(a.hash.slice(1)).getBoundingClientRect().top<=120).pop() || links[0];
   links.forEach(a=>a.classList.toggle('active',a===active));
 }
 addEventListener('scroll',mark);mark();

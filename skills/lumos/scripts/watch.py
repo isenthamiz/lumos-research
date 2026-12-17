@@ -4,6 +4,7 @@ import argparse
 import calendar
 import json
 import secrets
+import sys
 from datetime import datetime, timedelta
 
 import library
@@ -76,13 +77,70 @@ def check_inputs(watch_id, host):
     path, manifest, _ = source(saved["baseline"])
     if manifest["environment"] != saved["environment"]:
         raise ValueError("watch and baseline environments differ")
+    return saved, reviewed_evidence(path)
+
+
+def reviewed_evidence(path):
     evidence = path / "evidence.json"
     if evidence.is_symlink() or not evidence.is_file():
-        raise ValueError("missing or unsafe baseline evidence")
-    records_data = json.loads(evidence.read_text(encoding="utf-8"))
-    if not isinstance(records_data, list) or any(validate.validate_record(r) for r in records_data):
-        raise ValueError("invalid baseline evidence")
-    return saved, records_data
+        raise ValueError("missing or unsafe watch evidence")
+    data = json.loads(evidence.read_text(encoding="utf-8"))
+    if validate.validate_evidence(data):
+        raise ValueError("invalid watch evidence")
+    return data
+
+
+def comparison_baseline(plan):
+    path, manifest, _ = source(plan["baseline"])
+    if manifest["environment"] != plan["environment"]:
+        raise ValueError("watch and baseline environments differ")
+    return path
+
+
+def record_result(path, plan, checked, outcome):
+    """Update an active watch once. Caller holds the library lock."""
+    watches = {data["id"]: (file, data) for file, data in records()}
+    if plan["watch_id"] not in watches:
+        return "stale"
+    file, saved = watches[plan["watch_id"]]
+    if saved["state"] != "active" or saved["environment"] != plan["environment"]:
+        return "stale"
+    if saved["baseline"] == path.name and outcome == "changed":
+        release_unused_baseline(plan["environment"], plan["baseline"])
+        return "already recorded"
+    if saved["baseline"] != plan["baseline"] or (saved["last_checked"] and (
+        datetime.fromisoformat(saved["last_checked"]) >= datetime.fromisoformat(checked)
+    )):
+        return "stale"
+    saved["last_checked"] = checked
+    protected = False
+    if outcome == "changed":
+        protected = library.manifest(path).get("baseline", False)
+        library.set_baseline_locked(path, True)
+        saved.update(baseline=path.name, last_result="changed")
+    elif outcome == "incomplete":
+        saved["last_result"] = outcome
+    try:
+        library.save(file, saved)
+    except OSError:
+        if outcome == "changed" and not protected:
+            library.set_baseline_locked(path, False)
+        raise
+    if outcome == "changed":
+        try:
+            release_unused_baseline(plan["environment"], plan["baseline"])
+        except OSError as exc:
+            print(f"Previous baseline release deferred: {exc}", file=sys.stderr)
+    return outcome
+
+
+def release_unused_baseline(environment, baseline):
+    if any(w["state"] != "stopped" and w["environment"] == environment and w["baseline"] == baseline
+           for _, w in records()):
+        return
+    path = library.root() / environment / baseline
+    if library.manifest(path):
+        library.set_baseline_locked(path, False)
 
 
 def create(args):
@@ -137,14 +195,8 @@ def transition(action, watch_id):
                 watch["next_due"] = next_due(datetime.fromisoformat(library.now()), watch["schedule"]).isoformat()
             library.save(path, watch)
         # Repeated stops can retry a failed release. Paused watches still need the report.
-        if target == "stopped" and not any(
-            other["state"] != "stopped" and other["baseline"] == watch["baseline"]
-            and other["environment"] == watch["environment"] for _, other in watches
-        ):
-            report = library.root() / watch["environment"] / watch["baseline"]
-            manifest = library.manifest(report)
-            if manifest and manifest.get("baseline"):
-                library.set_baseline_locked(report, False)
+        if target == "stopped":
+            release_unused_baseline(watch["environment"], watch["baseline"])
         return watch
 
 

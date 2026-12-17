@@ -309,7 +309,41 @@ class ArticleParser(HTMLParser):
             self.section = None
 
 
-def check_report(report, records, plan, session_dir):
+def change_errors(plan, article, records, prior):
+    """Check that each proposed change cites reviewed evidence from both runs."""
+    changes = article.get("changes", [])
+    if not isinstance(changes, list):
+        return ["changes must be a list"]
+    if not changes:
+        return ["unexpected prior evidence"] if prior else []
+    if not plan.get("watch_id") or plan.get("gaps") or article.get("partial"):
+        return ["changes require a complete watch check"]
+    checklist = plan["checklist"]["must_haves"] + plan["checklist"]["changes"]
+    current = {r["id"] for r in records if r["status"] == "supported"}
+    older = {f"{plan['baseline']}/{r['id']}" for r in prior if r["status"] == "supported"}
+    used = set()
+    for change in changes:
+        if not isinstance(change, dict) or change.get("item") not in checklist:
+            return ["each change must name a saved checklist item"]
+        if not all(_text(change.get(k)) for k in ("text", "effect")):
+            return ["each change needs a description and an effect on the recommendation"]
+        for field, allowed in (("before", older), ("after", current)):
+            ids = change.get(field)
+            if not isinstance(ids, list) or not ids or any(
+                not isinstance(rid, str) or rid not in allowed for rid in ids
+            ):
+                return [f"each change needs supported {field} evidence from the correct run"]
+        used.update(change["before"])
+    if used != older:
+        return ["unexpected prior evidence"]
+    return []
+
+
+def archived_evidence(records, plan, prior):
+    return records + [dict(r, id=f"{plan['baseline']}/{r['id']}") for r in prior]
+
+
+def check_report(report, records, plan, session_dir, prior=()):
     parser = ArticleParser()
     parser.feed(report)
     parser.close()
@@ -319,13 +353,16 @@ def check_report(report, records, plan, session_dir):
     for target in (*REPORT_SECTIONS, *parser.targets):
         if target not in parser.ids:
             errors.append(f"missing HTML target {target}")
-    by_id = {r["id"]: r for r in records}
+    by_id = {r["id"]: r for r in archived_evidence(records, plan, prior)}
     if not parser.citations:
         errors.append("report: cites no evidence")
     if set(parser.references) != set(parser.citations):
         errors.append("reference list and citations differ")
     if any(r["status"] == "pending" for r in records):
         errors.append("pending evidence")
+    if prior and any("changes" not in parser.citations.get(r["id"], set())
+                     for r in archived_evidence([], plan, prior)):
+        errors.append("material changes must cite the archived evidence")
     for rid, sections in parser.citations.items():
         record = by_id.get(rid)
         if record is None:
@@ -336,7 +373,10 @@ def check_report(report, records, plan, session_dir):
         ):
             errors.append(f"report: {rid} cannot be cited here")
         source = record["source"]
-        problem = resolve_source(source, plan, session_dir)
+        # A copied baseline record can outlive both its report and its local source.
+        if "/" in rid and sections != {"changes"}:
+            errors.append(f"report: {rid} can only be cited in material changes")
+        problem = None if "/" in rid and not urlparse(source).scheme else resolve_source(source, plan, session_dir)
         if problem:
             errors.append(f"report: {rid} {problem}")
         if parser.references.get(rid) != (source if urlparse(source).scheme else None):
@@ -369,7 +409,22 @@ def validate_session(session_dir, draft=False):
     if errors:
         return errors
     if report_path.exists():
-        errors += check_report(report_path.read_text(encoding="utf-8"), records, plan, session)
+        prior = []
+        if plan.get("watch_id"):
+            article, err = _load(session / "article.json")
+            if err:
+                return [err]
+            if not isinstance(article, dict):
+                return ["article.json must be an object"]
+            if article.get("changes"):
+                prior, err = _load(session / "prior-evidence.json")
+                if err:
+                    return [err]
+                errors += validate_evidence(prior)
+                if errors:
+                    return errors
+            errors += change_errors(plan, article, records, prior)
+        errors += check_report(report_path.read_text(encoding="utf-8"), records, plan, session, prior)
     elif not draft:
         errors.append("report.html is missing")
     return errors

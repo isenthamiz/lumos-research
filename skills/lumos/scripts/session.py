@@ -359,6 +359,49 @@ def cmd_review(args):
         print(f"gap for {gap['worker']} ({gap['task']}): {gap['missing']}. Follow-up: {gap['follow_up']}")
 
 
+def _require_watch_review(plan):
+    if not plan.get("watch_id"):
+        raise ValueError("expected a watch check")
+    reviewed = {r["round"] for r in plan.get("reviews", []) if r["reviewer"] == "independent"}
+    if not plan["rounds"] or any(r["round"] not in reviewed for r in plan["rounds"]):
+        raise ValueError("watch checks require independent review of every round")
+
+
+def cmd_watch_compare(args):
+    path = Path(args.session).absolute()
+    if not library.manifest(path, running=True):
+        raise ValueError("expected a running Lumos session")
+    plan = _read(path / "plan.json")
+    _require_watch_review(plan)
+    with library.locked():
+        baseline = watch.comparison_baseline(plan)
+        prior = [r for r in watch.reviewed_evidence(baseline) if r["status"] == "supported"]
+    print(json.dumps({"checklist": plan["checklist"],
+                      "before": validate.archived_evidence([], plan, prior),
+                      "after": [r for r in watch.reviewed_evidence(path) if r["status"] == "supported"]},
+                     ensure_ascii=False, indent=2))
+
+
+def cmd_watch_result(args):
+    path = Path(args.session).absolute()
+    with library.locked():
+        manifest = library.manifest(path)
+        if not manifest:
+            raise ValueError("expected a published watch check")
+        plan = _read(path / "plan.json")
+        _require_watch_review(plan)
+        errors = validate.validate_session(path)
+        if errors:
+            raise ValueError("; ".join(errors))
+        article = _read(path / "article.json")
+        outcome = "unchanged"
+        if manifest["state"] == "partial":
+            outcome = "incomplete"
+        elif article.get("changes"):
+            outcome = "changed"
+        print(watch.record_result(path, plan, manifest["published"], outcome))
+
+
 def cmd_publish(args):
     path = Path(args.session).absolute()
     if not library.manifest(path, running=True):
@@ -369,19 +412,35 @@ def cmd_publish(args):
     plan = _read(path / "plan.json")
     records = _read(path / "evidence.json")
     data = _read(path / "work" / "article.json")
+    prior = []
+    partial = bool(plan["gaps"] or data.get("partial"))
     if plan.get("watch_id"):
-        reviewed = {r["round"] for r in plan.get("reviews", []) if r["reviewer"] == "independent"}
-        if not plan["rounds"] or any(r["round"] not in reviewed for r in plan["rounds"]):
-            raise ValueError("watch checks require independent review of every round")
+        _require_watch_review(plan)
+        if not partial and "changes" not in data:
+            raise ValueError("complete watch checks need a changes list (empty when unchanged)")
+        data.setdefault("changes", [])
+        if isinstance(data["changes"], list) and data["changes"] and not partial:
+            with library.locked():
+                baseline = watch.comparison_baseline(plan)
+                evidence = watch.reviewed_evidence(baseline)
+            ids = {rid for change in data["changes"] if isinstance(change, dict)
+                   and isinstance(change.get("before"), list) for rid in change["before"]
+                   if isinstance(rid, str)}
+            prior = [r for r in evidence if f"{baseline.name}/{r['id']}" in ids]
+    errors = validate.change_errors(plan, data, records, prior)
+    if errors:
+        raise ValueError("; ".join(errors))
     errors = validate.publication_errors(plan, data)
     if errors:
         sys.exit("\n".join(errors))
-    html = editorial.render(data, records, plan)
-    errors = validate.check_report(html, records, plan, path)
+    html = editorial.render(data, validate.archived_evidence(records, plan, prior), plan)
+    errors = validate.check_report(html, records, plan, path, prior)
     if errors:
         sys.exit("\n".join(errors))
-    library.publish(path, html, data, bool(plan["gaps"] or data.get("partial")))
-    if args.open:
+    if prior:
+        _write(path / "prior-evidence.json", prior)
+    library.publish(path, html, data, partial)
+    if args.open and not plan.get("watch_id"):
         try:
             webbrowser.open((path / "report.html").as_uri())
         except (OSError, webbrowser.Error):
@@ -401,12 +460,22 @@ def cmd_stop(args):
             sys.exit("expected a running session")
         m.update(state=args.state, ended=library.now())
         library.save(path / "session.json", m)
+        if args.state == "failed":
+            plan = _read(path / "plan.json")
+            if plan.get("watch_id"):
+                print(watch.record_result(path, plan, m["ended"], "incomplete"))
+
 
 
 def main(argv=None):
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
+
+    for name, func in (("watch-compare", cmd_watch_compare), ("watch-result", cmd_watch_result)):
+        p = sub.add_parser(name)
+        p.add_argument("session")
+        p.set_defaults(func=func)
 
     p = sub.add_parser("watch-check", help="start a fresh research session from a watch")
     p.add_argument("id")

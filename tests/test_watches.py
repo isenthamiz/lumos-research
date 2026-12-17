@@ -190,6 +190,102 @@ class Watches(SandboxSession):
         self.cli("pause", created["id"])
         self.assertIn("only active", run(SCRIPTS / "session.py", *args, "codex").stderr)
 
+    def test_comparison_tracks_last_reported_baseline_and_preserves_citations(self):
+        source_file = "code/sample-service/config/example.yaml#L4"
+        fixtures = self.repo.parent / "drift-fixtures"
+        config = fixtures / source_file.split("#")[0]
+        config.parent.mkdir(parents=True)
+
+        def set_attempts(count):
+            config.write_text(f"# Example\n# Version under review\nretry:\n  max_attempts: {count}\n")
+
+        set_attempts(3)
+        library.save(self.session / "plan.json", dict(self.plan, repository=None, fixtures=str(fixtures)))
+        library.save(self.session / "evidence.json", [{
+            "id": "EV-001", "task": "retry", "agent": "code", "claim": "The original example sets three attempts.",
+            "source": source_file, "revision": "old", "excerpt": "max_attempts: 3",
+            "status": "supported", "review": "The original record was supported.",
+        }])
+        self.publish()
+        created = self.cli(*self.args, "--confirmed", "--change", "Alert when the example increases by at least three attempts")
+        key = created["id"]
+        watch_file = watch.folder() / (key + ".json")
+
+        def command(*args, error=None):
+            result = run(SCRIPTS / "session.py", *args)
+            if error:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+            else:
+                self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout.strip()
+
+        def run_check(attempts):
+            set_attempts(attempts)
+            check = Path(command("watch-check", key, "--host", "codex"))
+            plan = json.loads((check / "plan.json").read_text())
+            worker = check / "work" / "worker.json"
+            library.save(worker, {"agent": "code", "task": "retry", "fetches": 1, "records": [
+                {"claim": f"The example sets {attempts} attempts.", "source": source_file,
+                 "excerpt": f"max_attempts: {attempts}", "revision": "current"}
+            ]})
+            command("merge", check, "--round", "1", worker)
+            review = check / "work" / "review.json"
+            library.save(review, {"verdict": "sufficient", "gaps": [], "decisions": [
+                {"id": "EV-001", "status": "supported", "review": "The excerpt matches."}
+            ]})
+            command("review", check, "--round", "1", review)
+            return check, plan
+
+        def submit(check, changes, *, partial=False, error=None):
+            library.save(check / "work" / "article.json", dict(sample(), changes=changes, partial=partial))
+            command("publish", check, error=error)
+            if error is None:
+                return command("watch-result", check)
+
+        for attempts in (4, 5):
+            check, plan = run_check(attempts)
+            self.assertEqual(plan["baseline"], self.session.name)
+            self.assertEqual(submit(check, []), "unchanged")
+            saved = json.loads(watch_file.read_text())
+            self.assertIsNotNone(saved.pop("last_checked"))
+            self.assertEqual(saved, {k: v for k, v in created.items() if k != "last_checked"})
+
+        changed, plan = run_check(6)
+        context = json.loads(command("watch-compare", changed))
+        older_id = f"{self.session.name}/EV-001"
+        self.assertEqual(context["before"][0]["id"], older_id)
+        self.assertEqual(context["after"][0]["id"], "EV-001")
+        change = {"item": "Alert when the example increases by at least three attempts", "text": "The example rose from three attempts to six.",
+                  "effect": "Allow for more retries when estimating worst-case latency.", "before": [older_id], "after": ["EV-001"]}
+        submit(changed, [dict(change, item="unconfirmed")], error="saved checklist")
+        submit(changed, [dict(change, before=["wrong/EV-001"])], error="supported before evidence")
+        submit(changed, [dict(change, after=[])], error="supported after evidence")
+        submit(changed, [change], partial=True, error="complete watch check")
+        self.assertEqual(submit(changed, [change]), "changed")
+        self.assertTrue(library.manifest(changed)["baseline"])
+        self.assertFalse(library.manifest(self.session)["baseline"])
+        self.assertEqual(command("watch-result", changed), "already recorded")
+
+        subsequent, plan = run_check(6)
+        self.assertEqual(plan["baseline"], changed.name)
+        self.assertEqual(submit(subsequent, []), "unchanged")
+        incomplete, _ = run_check(6)
+        self.assertEqual(submit(incomplete, [], partial=True), "incomplete")
+        row, = self.cli("list")
+        self.assertEqual(row["last_result"], "incomplete")
+        self.assertEqual(json.loads(watch_file.read_text())["baseline"], changed.name)
+
+        # Prune the released baseline via real library retention.
+        self.assertEqual(command("watch-result", incomplete), "stale")
+        with patch.object(library, "LIMIT", 1), patch("builtins.print"):
+            newer = library.initialize("20261215-100000-new-eeeeffffffff", self.plan)
+            library.publish(newer, "example", sample(), False)
+        self.assertFalse(self.session.exists())
+        validated = run(SCRIPTS / "validate.py", changed)
+        self.assertEqual(validated.returncode, 0, validated.stdout)
+        self.assertIn(older_id, (changed / "report.html").read_text())
+
     def test_due_dates(self):
         start = datetime(2028, 1, 31, 12, tzinfo=timezone.utc)
         self.assertEqual(watch.next_due(start, "monthly"), start.replace(month=2, day=29))
