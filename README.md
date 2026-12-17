@@ -76,7 +76,8 @@ Open `~/.lumos/report/index.html` to search by title, topic or summary and filte
 ```text
 ~/.lumos/report/<personal-or-sandbox>/<report-id>/
   report.html     standalone article, with embedded styles and interactive references
-  session.json    archive metadata and pin state
+  article.json    structured answer used to render the report (new publications only)
+  session.json    archive metadata, pin state and baseline protection
   plan.json       question, assignments, coverage and gaps
   evidence.json   claims, source locations and verification decisions
   progress.json   local quota baselines and warning state
@@ -84,7 +85,7 @@ Open `~/.lumos/report/index.html` to search by title, topic or summary and filte
 
 The host needs write access to `~/.lumos/report`. Create that folder first and use `--add-dir "$HOME/.lumos/report"` with Codex or Claude Code when necessary. Set `LUMOS_HOME` to an isolated absolute directory for tests. Older project-local sessions stay untouched. Successful publication removes scratch files. Failed sessions retain diagnostics.
 
-**Retention:** Each new validated publication (including partial coverage) deletes the oldest unpinned report directories beyond 30 in that environment, including their evidence. Pin important reports with `$lumos pin <report-id>` or `/lumos pin <report-id>`. Use `unpin` to reverse it. Refresh the index after a change. Only share the standalone HTML after reviewing its question, excerpts and links.
+The library keeps **pinned reports and protected baselines** independently. Each publication, including a partial report, keeps the newest 30 other reports in that environment and deletes older eligible directories with their evidence. Releasing a baseline leaves any user pin intact. Pin important reports with `$lumos pin <report-id>` or `/lumos pin <report-id>`. Use `unpin` to reverse it. Refresh the index after a change. Only share the standalone HTML after reviewing its question, excerpts and links.
 
 Validate a session with `python3 ~/.agents/skills/lumos/scripts/validate.py <absolute-session-directory>` (Claude Code uses `~/.claude/skills`).
 

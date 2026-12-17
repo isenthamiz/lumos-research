@@ -89,4 +89,4 @@ Use the same masthead, typography and rules as the article. Present a searchable
 
 Open on Personal. Switching to Sandbox replaces the list with test reports. Search across title, topic and summary. Combine with project and date filters. Show a clear distinction between an empty library and filters with no matches, with a reset action for the latter. Keep the archive usable after regeneration by linking to stable report directories.
 
-Each environment keeps its newest 30 unpinned reports plus all pinned reports. Explain that limit in the archive and warn that unpinning an older report can make it eligible for cleanup on the next successful publication.
+Each environment keeps all pinned reports and protected baselines plus its newest 30 other reports. Explain that limit in the archive and warn that unpinning an older report can make it eligible for cleanup on the next successful publication.

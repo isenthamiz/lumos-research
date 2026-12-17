@@ -68,6 +68,7 @@ Map Verified to supported observations. Inferred conclusions cite their premises
     session.json
     plan.json
     evidence.json
+    article.json
     report.html
     work/
   sandbox/<utc-timestamp>-<slug>-<unique-suffix>/
@@ -76,7 +77,7 @@ Map Verified to supported observations. Inferred conclusions cite their premises
 
 Resolve the user home at runtime. Create user-private directories and files. Use safe bounded slugs and collision-resistant IDs. If the root is unwritable, report the exact permission needed. Never fall back silently to the project. Internal metadata may retain source roots for validation. No transcript or private path belongs in the article or index.
 
-Use a versioned `session.json` manifest with a Lumos ownership marker, report ID, environment, state, start and publication times, pinned flag and searchable identity fields. States are running, completed, partial, failed or cancelled. Only validated completed and partial reports qualify for the archive. Keep incomplete sessions out of automatic retention. Remove temporary worker scratch after successful publication while preserving plan, evidence and manifest.
+Use a versioned `session.json` manifest with a Lumos ownership marker, report ID, environment, state, start and publication times, pinned flag and searchable identity fields. States are running, completed, partial, failed or cancelled. Only validated completed and partial reports qualify for the archive. Keep incomplete sessions out of automatic retention. Remove temporary worker scratch after successful publication while preserving plan, evidence, manifest and the validated article as session-level `article.json`. Older reports may lack this file and the optional boolean `baseline` flag, which defaults to false.
 
 Build the static index from eligible manifests with escaped summaries, relative links and embedded search data. No file-system fetch is required from the browser. Regenerate on publication, pin and unpin. Keep personal and sandbox views separate. Project names derive from the repository basename. Use an unassigned filter outside repositories.
 
@@ -84,9 +85,9 @@ Support `$lumos pin <report-id>` and `$lumos unpin <report-id>` in Codex and equ
 
 ### Retention transaction
 
-Serialize publication, index changes and pin operations under one local lock. Prepare the article before acquiring the lock. Re-read pin state inside the lock. For the publishing environment only, order eligible unpinned reports by publication time and stable ID. Keep the newest 30 plus every pinned report. A validated partial report counts as a publication. Keep the new report even if the clock moved backwards.
+Serialize publication, index changes, pin operations and baseline changes under one local lock. Prepare the article before acquiring the lock. Re-read protection state inside the lock. For the publishing environment only, order reports with neither pin nor baseline protection by publication time and stable ID. Keep the newest 30 plus every pinned report and protected baseline. Clearing either flag leaves the other intact and never triggers deletion on its own. A validated partial report counts as a publication. Keep the new report even if the clock moved backwards.
 
-Build and atomically replace the index for the retained set before deleting eligible directories. Delete only direct, non-symlink children matching the expected managed ID, environment, ownership marker and published state. Recheck containment and pins before deletion. Never follow symlinks, accept arbitrary deletion paths or prune unrelated directories. Skip questionable entries and report them. On lock or index failure, preserve all reports and return any validated file link with a warning. On cleanup failure, retain excess files and retry during a later successful publication. No failed run may trigger pruning.
+Build and atomically replace the index for the retained set before deleting eligible directories. Delete only direct, non-symlink children matching the expected managed ID, environment, ownership marker and published state. Recheck containment and both flags before deletion. Never follow symlinks, accept arbitrary deletion paths or prune unrelated directories. Skip questionable entries and report them. On lock or index failure, preserve all reports and return any validated file link with a warning. On cleanup failure, retain excess files and retry during a later successful publication. No failed run may trigger pruning.
 
 ## 4. Delivery and acceptance
 

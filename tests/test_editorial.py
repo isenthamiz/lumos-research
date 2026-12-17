@@ -84,6 +84,7 @@ class Publication(unittest.TestCase):
         self.plan["question"] = '</div><script>alert("x")</script>'
         path = self.create(1)
         self.assertEqual(library.manifest(path)["state"], "partial")
+        self.assertEqual(json.loads((path / "article.json").read_text()), sample())
         self.assertFalse((path / "work").exists())
         html = (path / "report.html").read_text()
         self.assertIn("Partial coverage", html)
@@ -129,6 +130,71 @@ class Publication(unittest.TestCase):
             self.assertFalse((path / "report.html").exists())
             self.run_cli("stop", path, "failed")
         self.assertFalse((library.root() / "index.html").exists())
+
+    def test_published_article_survives_scratch_cleanup(self):
+        path = self.create(1)
+        self.assertTrue((path / "report.html").is_file())
+        self.assertEqual(json.loads((path / "article.json").read_text()), sample())
+        self.assertFalse((path / "work").exists())
+
+    def test_article_write_failure_keeps_draft_for_retry(self):
+        path = self.create(1, publish=False)
+        with patch.object(library, "save", side_effect=OSError), self.assertRaises(OSError):
+            library.publish(path, "example", sample(), False)
+        self.assertIsNotNone(library.manifest(path, running=True))
+        self.assertFalse((path / "report.html").exists())
+        self.assertTrue((path / "work/article.json").exists())
+        self.run_cli("publish", path)
+        self.assertIn(path, library.entries())
+
+    def test_invalid_baseline_state_is_never_pruned(self):
+        path = self.create(1)
+        library.save(path / "session.json", dict(library.manifest(path), baseline="false"))
+        self.assertIsNone(library.manifest(path))
+        with self.assertRaises(ValueError):
+            library.set_baseline(path, False)
+        with patch.object(library, "LIMIT", 1), patch("builtins.print"):
+            library.publish(self.create(2, publish=False), "example", sample(), False)
+        self.assertTrue(path.exists())
+
+    def test_baseline_retention_and_release(self):
+        baseline = self.create(1)
+        library.set_baseline(baseline, True)
+        for i in range(2, 33):
+            self.create(i)
+        self.assertEqual(len(library.entries()), 31)
+        self.assertIn(baseline.name, (library.root() / "index.html").read_text())
+        self.assertFalse(library.manifest(baseline)["pinned"])
+        self.assertTrue((baseline / "article.json").exists())
+        library.set_baseline(baseline, False)
+        self.assertTrue(baseline.exists())
+        self.create(33)
+        self.assertFalse(baseline.exists())
+
+    def test_pin_and_baseline_are_independent(self):
+        path = self.create(1)
+        self.run_cli("pin", path.name)
+        library.set_baseline(path, True)
+        self.run_cli("unpin", path.name)
+        self.assertTrue(library.manifest(path)["baseline"])
+        self.run_cli("pin", path.name)
+        library.set_baseline(path, False)
+        self.assertTrue(library.manifest(path)["pinned"])
+        with patch.object(library, "LIMIT", 1), patch("builtins.print"):
+            library.publish(self.create(2, publish=False), "example", sample(), False)
+        self.assertIn(path, library.entries())
+
+    def test_legacy_report_without_article_or_baseline(self):
+        path = self.create(1)
+        (path / "article.json").unlink()
+        data = library.manifest(path)
+        data.pop("baseline", None)
+        library.save(path / "session.json", data)
+        self.assertIn(path, library.entries())
+        self.run_cli("pin", path.name)
+        self.assertTrue(library.manifest(path)["pinned"])
+        self.run_cli("unpin", path.name)
+        self.assertFalse(library.manifest(path)["pinned"])
 
     def test_pin_retention_and_isolation(self):
         first = self.create(1)
