@@ -2,11 +2,13 @@
 
 import json
 import sys
+import subprocess
+from pathlib import Path
 from argparse import Namespace
 from datetime import datetime, timezone
 from unittest.mock import patch
 
-from support import SCRIPTS, SandboxSession, run
+from support import FIXTURES, SCRIPTS, SandboxSession, run
 from test_editorial import sample
 
 sys.path.insert(0, str(SCRIPTS))
@@ -120,6 +122,73 @@ class Watches(SandboxSession):
             watch.create(args)
         self.assertFalse(library.manifest(self.session)["baseline"])
         self.assertEqual(self.cli("list"), [])
+
+    def test_check_snapshots_watch_and_reuses_only_source_locations(self):
+        plan = dict(self.plan, profile="engineering", assignments=[{
+            "task": "retry", "subquestion": "What is the retry policy?", "worker": "code",
+            "evidence_requirement": "Current configuration",
+        }])
+        library.save(self.session / "plan.json", plan)
+        source = next(FIXTURES.glob("code/**/example.yaml")).relative_to(FIXTURES).as_posix()
+        record = {"id": "EV-001", "task": "retry", "agent": "code",
+                  "claim": "Baseline conclusion", "source": source + "#L4", "revision": "old",
+                  "excerpt": "Old excerpt", "status": "supported", "review": "Old review"}
+        library.save(self.session / "evidence.json", [record, dict(
+            record, id="EV-002", source="code/deleted.yaml#L9"
+        )])
+        self.publish()
+        created = self.cli(*self.args, "--confirmed", "--rounds", "1", "--fetches", "3")
+        watch_path = watch.folder() / (created["id"] + ".json")
+        before = {p: p.read_bytes() for p in (*self.session.iterdir(), watch_path) if p.is_file()}
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.test",
+                        "commit", "--allow-empty", "-qm", "Current revision"], cwd=self.repo, check=True)
+        args = ("watch-check", created["id"], "--host")
+        self.assertIn("saved host", run(SCRIPTS / "session.py", *args, "claude").stderr)
+        result = run(SCRIPTS / "session.py", *args, "codex")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        path = Path(result.stdout.strip())
+        self.assertNotEqual(path, self.session)
+        raw = (path / "plan.json").read_text()
+        fresh = json.loads(raw)
+        for key in ("profile", "question", "assignments", "checklist", "budget", "baseline"):
+            self.assertEqual(fresh[key], created[key])
+        self.assertEqual(fresh["watch_id"], created["id"])
+        self.assertEqual(fresh["repository"]["revision"],
+                         subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.repo, text=True).strip())
+        self.assertEqual(fresh["prior_sources"], [{"worker": "code", "task": "retry", "source": source}])
+        self.assertEqual(fresh["gaps"][0]["source"], "code/deleted.yaml")
+        for text in ("Baseline conclusion", "Old excerpt", "Old review"):
+            self.assertNotIn(text, raw)
+        self.assertEqual(json.loads((path / "evidence.json").read_text()), [])
+        self.assertEqual({p: p.read_bytes() for p in before}, before)
+        worker = path / "work" / "worker.json"
+        library.save(worker, {"agent": "code", "task": "retry", "fetches": 3, "records": [
+            {"claim": "The example config sets three attempts.", "source": source + "#L4",
+             "excerpt": "max_attempts: 3", "revision": "fixture-v1"}
+        ]})
+        self.assertIn("exceeds the budget", run(
+            SCRIPTS / "session.py", "merge", path, "--round", "2", worker
+        ).stderr)
+        merged = run(SCRIPTS / "session.py", "merge", path, "--round", "1", worker)
+        self.assertEqual(merged.returncode, 0, merged.stderr)
+        self.assertIn("fetch budget reached", merged.stdout)
+        library.save(path / "work" / "article.json", dict(sample(), partial=True))
+        self.assertIn("independent review", run(SCRIPTS / "session.py", "publish", path).stderr)
+        packet = run(SCRIPTS / "session.py", "packet", path, "--round", "1")
+        self.assertEqual(packet.returncode, 0, packet.stderr)
+        self.assertNotIn("Baseline conclusion", Path(packet.stdout.strip()).read_text())
+        review = path / "work" / "review.json"
+        library.save(review, {"verdict": "sufficient", "gaps": [], "decisions": [
+            {"id": "EV-001", "status": "supported", "review": "The excerpt matches."}
+        ]})
+        reviewed = run(SCRIPTS / "session.py", "review", path, "--round", "1", review)
+        self.assertEqual(reviewed.returncode, 0, reviewed.stderr)
+        published = run(SCRIPTS / "session.py", "publish", path)
+        self.assertEqual(published.returncode, 0, published.stderr)
+        self.assertEqual(library.manifest(path)["state"], "partial")
+        self.assertEqual({p: p.read_bytes() for p in before}, before)
+        self.cli("pause", created["id"])
+        self.assertIn("only active", run(SCRIPTS / "session.py", *args, "codex").stderr)
 
     def test_due_dates(self):
         start = datetime(2028, 1, 31, 12, tzinfo=timezone.utc)

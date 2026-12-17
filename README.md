@@ -121,6 +121,7 @@ Start with a complete report that has `article.json`. Rerun the question if the 
 ```text
 $lumos watch <report-id> Check weekly. I need two drive bays and want to know if a quieter model drops below £400.
 $lumos watch list
+$lumos watch check <watch-id>
 $lumos watch pause <watch-id>
 $lumos watch resume <watch-id>
 $lumos watch stop <watch-id>
@@ -128,7 +129,7 @@ $lumos watch stop <watch-id>
 
 Review the proposed must-haves and change criteria in chat. Only confirmation creates a private JSON file under `~/.lumos/watches/` and protects the baseline. Each watch keeps the confirmed checklist, original question and profile, repository context, host and check budget (default 4 workers, 2 rounds and 20 fetches).
 
-Daily, weekly and monthly schedules start at confirmation or resume in UTC. Monthly dates clamp to the last day of a shorter month. The list shows last checked, next due and last result. These commands manage schedules only. Automatic checks and alerts are pending.
+Daily, weekly and monthly schedules start at confirmation or resume in UTC. Monthly dates clamp to the last day of a shorter month. The list shows last checked, next due and last result. Run a check manually from the host that created the watch. It uses the saved checklist, assignments and budget to research a fresh answer and reopens earlier sources where available. Each round receives independent review. The previous report stays the baseline. Automatic checks and alerts are pending.
 
 Pausing skips missed dates and retains protection. Stopping is permanent and releases protection when no active or paused watch still uses the report. User pins are independent.
 
