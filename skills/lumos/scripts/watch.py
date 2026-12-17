@@ -64,6 +64,27 @@ def records():
         yield path, data
 
 
+def check_inputs(watch_id, host):
+    """Read the watch and baseline evidence while the caller holds the library lock."""
+    saved = next((data for _, data in records() if data["id"] == watch_id), None)
+    if saved is None:
+        raise ValueError("unknown watch ID")
+    if saved["state"] != "active":
+        raise ValueError("only active watches can be checked")
+    if saved["host"] != host:
+        raise ValueError(f"run this watch on its saved host ({saved['host']})")
+    path, manifest, _ = source(saved["baseline"])
+    if manifest["environment"] != saved["environment"]:
+        raise ValueError("watch and baseline environments differ")
+    evidence = path / "evidence.json"
+    if evidence.is_symlink() or not evidence.is_file():
+        raise ValueError("missing or unsafe baseline evidence")
+    records_data = json.loads(evidence.read_text(encoding="utf-8"))
+    if not isinstance(records_data, list) or any(validate.validate_record(r) for r in records_data):
+        raise ValueError("invalid baseline evidence")
+    return saved, records_data
+
+
 def create(args):
     checklist = {"must_haves": args.must_have, "changes": args.change}
     if any(not item.strip() for group in checklist.values() for item in group):

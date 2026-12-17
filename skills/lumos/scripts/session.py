@@ -27,6 +27,7 @@ import library
 import profiles
 import progress
 import validate  # noqa: E402
+import watch
 
 
 def _git(args, cwd):
@@ -87,13 +88,67 @@ def cmd_init(args):
         "rounds": [],
         "gaps": [],
     }
+    _start(plan, stamp)
+
+
+def _start(plan, stamp):
     errors = validate.validate_plan(plan)
     if errors:
         sys.exit("\n".join(errors))
-    session = library.initialize(f"{stamp}-{_slug(args.question)}-{secrets.token_hex(6)}", plan)
+    session = library.initialize(f"{stamp}-{_slug(plan["question"])}-{secrets.token_hex(6)}", plan)
     _write(session / "plan.json", plan)
     _write(session / "evidence.json", [])
     print(session)
+
+
+def cmd_watch_check(args):
+    if not watch.folder().is_dir():
+        raise ValueError("unknown watch ID")
+    with library.locked():
+        saved, records = watch.check_inputs(args.id, args.host)
+        repository = saved.get("repository")
+        gaps = []
+        if repository:
+            root = Path(repository["root"])
+            revision = _git(["rev-parse", "HEAD"], root)
+            if revision and _git(["rev-parse", "--show-toplevel"], root) == str(root):
+                repository = {"root": str(root), "revision": revision}
+            else:
+                gaps.append({"source": "repository", "reason": "Saved checkout or its HEAD is unavailable."})
+                repository = None
+
+        profile = saved.get("profile")
+        if profile:
+            profiles.load(profile)
+        plan = {
+            "question": saved["question"], "profile": profile, "environment": saved["environment"],
+            "fixtures": saved.get("fixtures"), "repository": repository, "budget": saved["budget"],
+            "created": library.now(), "execution": None, "decision": "", "sources": {},
+            "assignments": saved["assignments"], "rounds": [], "gaps": gaps,
+            "watch_id": saved["id"], "baseline": saved["baseline"], "checklist": saved["checklist"],
+            "prior_sources": [],
+        }
+        seen = set()
+        for record in records:
+            if record["status"] not in ("supported", "disputed"):
+                continue
+            source = record["source"]
+            # Use paths without historical line numbers so edits can shift the relevant passage.
+            if not source.startswith(("https://", "http://")):
+                source = source.partition("#")[0]
+            key = record["agent"], record["task"], source
+            if key in seen:
+                continue
+            seen.add(key)
+            reason = validate.resolve_source(source, plan, library.root())
+            if reason:
+                gap = {"source": source, "reason": reason}
+                if gap not in gaps:
+                    gaps.append(gap)
+            else:
+                plan["prior_sources"].append({"worker": key[0], "task": key[1], "source": source})
+
+        _start(plan, datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S"))
 
 
 def cmd_plan(args):
@@ -104,6 +159,11 @@ def cmd_plan(args):
     unknown = set(update) - allowed
     if unknown:
         sys.exit(f"plan update has unknown keys {sorted(unknown)}; allowed: {sorted(allowed)}")
+    if plan.get("watch_id"):
+        if "profile" in update and update["profile"] != plan["profile"]:
+            raise ValueError("a watch check retains its saved profile")
+        if plan["assignments"] and "assignments" in update and update["assignments"] != plan["assignments"]:
+            raise ValueError("a watch check retains its saved assignments")
     if "profile" in update:
         saved = plan.get("profile")
         if saved and update["profile"] != saved:
@@ -309,6 +369,10 @@ def cmd_publish(args):
     plan = _read(path / "plan.json")
     records = _read(path / "evidence.json")
     data = _read(path / "work" / "article.json")
+    if plan.get("watch_id"):
+        reviewed = {r["round"] for r in plan.get("reviews", []) if r["reviewer"] == "independent"}
+        if not plan["rounds"] or any(r["round"] not in reviewed for r in plan["rounds"]):
+            raise ValueError("watch checks require independent review of every round")
     errors = validate.publication_errors(plan, data)
     if errors:
         sys.exit("\n".join(errors))
@@ -343,6 +407,11 @@ def main(argv=None):
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("watch-check", help="start a fresh research session from a watch")
+    p.add_argument("id")
+    p.add_argument("--host", choices=("codex", "claude"), required=True)
+    p.set_defaults(func=cmd_watch_check)
 
     p = sub.add_parser("profiles", help="list the research profiles")
     p.set_defaults(func=cmd_profiles)
