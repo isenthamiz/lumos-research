@@ -3,6 +3,7 @@
 import argparse
 import calendar
 import json
+import re
 import secrets
 import sys
 from datetime import datetime, timedelta
@@ -11,11 +12,11 @@ import library
 import validate
 
 
-def next_due(start, schedule):
+def next_due(start, schedule, day=None):
     if schedule == "monthly":
         year = start.year + (start.month == 12)
         month = start.month % 12 + 1
-        return start.replace(year=year, month=month, day=min(start.day, calendar.monthrange(year, month)[1]))
+        return start.replace(year=year, month=month, day=min(day or start.day, calendar.monthrange(year, month)[1]))
     return start + timedelta(days={"daily": 1, "weekly": 7}[schedule])
 
 
@@ -65,11 +66,21 @@ def records():
         yield path, data
 
 
+def get_watch(watch_id):
+    if not isinstance(watch_id, str) or not re.fullmatch(r"[a-f0-9]{16}", watch_id):
+        raise ValueError("unknown watch ID")
+    path = folder() / (watch_id + ".json")
+    if not path.exists():
+        raise ValueError("unknown watch ID")
+    data = read_object(path)
+    if data["id"] != watch_id or data["state"] not in ("active", "paused", "stopped"):
+        raise ValueError(f"invalid watch {path.name}")
+    return path, data
+
+
 def check_inputs(watch_id, host):
     """Read the watch and baseline evidence while the caller holds the library lock."""
-    saved = next((data for _, data in records() if data["id"] == watch_id), None)
-    if saved is None:
-        raise ValueError("unknown watch ID")
+    _, saved = get_watch(watch_id)
     if saved["state"] != "active":
         raise ValueError("only active watches can be checked")
     if saved["host"] != host:
@@ -97,15 +108,15 @@ def comparison_baseline(plan):
     return path
 
 
-def record_result(path, plan, checked, outcome):
+def record_result(path, plan, checked, outcome, schedule_update=None):
     """Update an active watch once. Caller holds the library lock."""
-    watches = {data["id"]: (file, data) for file, data in records()}
-    if plan["watch_id"] not in watches:
+    try:
+        file, saved = get_watch(plan["watch_id"])
+    except ValueError:
         return "stale"
-    file, saved = watches[plan["watch_id"]]
     if saved["state"] != "active" or saved["environment"] != plan["environment"]:
         return "stale"
-    if saved["baseline"] == path.name and outcome == "changed":
+    if outcome == "changed" and saved["baseline"] == path.name:
         release_unused_baseline(plan["environment"], plan["baseline"])
         return "already recorded"
     if saved["baseline"] != plan["baseline"] or (saved["last_checked"] and (
@@ -113,6 +124,8 @@ def record_result(path, plan, checked, outcome):
     )):
         return "stale"
     saved["last_checked"] = checked
+    if schedule_update:
+        saved.update(schedule_update)
     protected = False
     if outcome == "changed":
         protected = library.manifest(path).get("baseline", False)
@@ -129,7 +142,7 @@ def record_result(path, plan, checked, outcome):
     if outcome == "changed":
         try:
             release_unused_baseline(plan["environment"], plan["baseline"])
-        except OSError as exc:
+        except (OSError, ValueError, KeyError, TypeError) as exc:
             print(f"Previous baseline release deferred: {exc}", file=sys.stderr)
     return outcome
 
@@ -161,7 +174,8 @@ def create(args):
             "environment": plan["environment"], "fixtures": plan.get("fixtures"),
             "repository": plan.get("repository"), "assignments": plan.get("assignments", []),
             "host": args.host, "budget": budget, "checklist": checklist,
-            "schedule": args.schedule, "state": "active", "last_checked": None, "last_result": None,
+            "schedule": args.schedule, "schedule_day": datetime.fromisoformat(now).day,
+            "state": "active", "last_checked": None, "last_result": None,
             "next_due": next_due(datetime.fromisoformat(now), args.schedule).isoformat(),
         }
         folder().mkdir(mode=0o700, exist_ok=True)
@@ -191,8 +205,11 @@ def transition(action, watch_id):
         if watch["state"] != target:
             watch["state"] = target
             watch["next_due"] = None
+            watch.pop("regular_due", None)
             if target == "active":
-                watch["next_due"] = next_due(datetime.fromisoformat(library.now()), watch["schedule"]).isoformat()
+                now = datetime.fromisoformat(library.now())
+                watch["schedule_day"] = now.day
+                watch["next_due"] = next_due(now, watch["schedule"]).isoformat()
             library.save(path, watch)
         # Repeated stops can retry a failed release. Paused watches still need the report.
         if target == "stopped":
@@ -205,6 +222,7 @@ def main():
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("preview").add_argument("report")
     sub.add_parser("list")
+    sub.add_parser("run-due").add_argument("--date", help="sandbox-only test date (YYYY-MM-DD, UTC)")
     for action in ("pause", "resume", "stop"):
         sub.add_parser(action).add_argument("id")
     p = sub.add_parser("create", allow_abbrev=False)
@@ -219,7 +237,11 @@ def main():
     args = parser.parse_args()
     try:
         folder()
-        if args.action == "list":
+        if args.action == "run-due":
+            from run_due import run
+
+            result = run(args.date)
+        elif args.action == "list":
             fields = ("id", "question", "state", "schedule", "host", "last_checked", "next_due", "last_result")
             result = [{k: w[k] for k in fields} for _, w in records()]
         elif args.action == "preview":

@@ -122,6 +122,7 @@ Start with a complete report that has `article.json`. Rerun the question if the 
 $lumos watch <report-id> Check weekly. I need two drive bays and want to know if a quieter model drops below £400.
 $lumos watch list
 $lumos watch check <watch-id>
+$lumos watch run-due
 $lumos watch pause <watch-id>
 $lumos watch resume <watch-id>
 $lumos watch stop <watch-id>
@@ -129,7 +130,7 @@ $lumos watch stop <watch-id>
 
 Review the proposed must-haves and change criteria in chat. Only confirmation creates a private JSON file under `~/.lumos/watches/` and protects the baseline. Each watch keeps the confirmed checklist, original question and profile, repository context, host and check budget (default 4 workers, 2 rounds and 20 fetches).
 
-Daily, weekly and monthly schedules start at confirmation or resume in UTC. Monthly dates clamp to the last day of a shorter month. The list shows last checked, next due and last result. Run a check manually from the host that created the watch. It uses the saved checklist, assignments and budget to research a fresh answer and reopens earlier sources where available. Each round receives independent review. A complete check that finds a checklist change cites both runs and becomes the new protected baseline. Unchanged and incomplete checks keep comparing against the last reported baseline. Automatic scheduling is pending.
+Daily, weekly and monthly schedules start at confirmation or resume in UTC. Monthly dates clamp to the last day of a shorter month. The list shows last checked, next due and last result. Run a check manually from the host that created the watch. It uses the saved checklist, assignments and budget to research a fresh answer and reopens earlier sources where available. Each round receives independent review. A complete check that finds a checklist change cites both runs and becomes the new protected baseline. Unchanged and incomplete checks keep comparing against the last reported baseline. Run `watch run-due` to process active watches whose due date has passed. This launches each check on its saved host using the installed CLI and its existing sign-in. If the host is unavailable or coverage is incomplete, the watch keeps its baseline and retries once the next day. Missed dates produce one check, and monthly dates return to the original day when the month allows it. A sandbox replay can use `watch run-due --date YYYY-MM-DD` to select a UTC date. The automatic job that invokes this command is pending.
 
 Pausing skips missed dates and retains protection. Stopping is permanent and releases protection when no active or paused watch still uses the report. User pins are independent.
 
