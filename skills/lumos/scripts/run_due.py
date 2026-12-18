@@ -38,6 +38,25 @@ def schedule_after(saved, now, outcome):
     return {"regular_due": None, "next_due": regular.isoformat()}
 
 
+def host_arguments(host, sandbox, prompt, report_root):
+    """Match the headless permissions documented in the README."""
+    if host == "codex":
+        return ["-a", "never", "exec", "--ignore-user-config", "--disable", "apps", "--disable", "plugins",
+                "--ephemeral", "--skip-git-repo-check", "--sandbox", "workspace-write",
+                "--add-dir", str(report_root), "-c",
+                'web_search="disabled"' if sandbox else 'web_search="live"',
+                "-c", f"sandbox_workspace_write.network_access={str(not sandbox).lower()}", prompt]
+
+    tools = "Read,Grep,Glob,Write,Edit,Agent,Bash"
+    allowed = "Read,Grep,Glob,Write,Edit,Agent,Bash(python3:*),Bash(git:*)"
+    if not sandbox:
+        tools += ",WebSearch,WebFetch"
+        allowed += ",WebSearch,WebFetch,Bash(gh:*)"
+    return ["--add-dir", str(report_root), "--permission-mode", "dontAsk",
+            "--setting-sources", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+            "--tools", tools, "--allowedTools", allowed, "-p", prompt]
+
+
 def host_command(saved, check):
     host = saved["host"]
     if host not in ("codex", "claude"):
@@ -45,32 +64,16 @@ def host_command(saved, check):
     executable = shutil.which(host)
     if not executable:
         raise ValueError(f"{host} CLI is unavailable")
-    sandbox = saved["environment"] == "sandbox"
     prefix = "$lumos" if host == "codex" else "/lumos"
     prompt = f"{prefix} watch continue-due {shlex.quote(str(check))}"
-    if host == "codex":
-        return [executable, "-a", "never", "exec", "--ephemeral", "--skip-git-repo-check",
-                "--sandbox", "workspace-write", "--add-dir", str(library.root()),
-                "-c", 'web_search="disabled"' if sandbox else 'web_search="live"',
-                "-c", f"sandbox_workspace_write.network_access={str(not sandbox).lower()}", prompt]
-    allowed = "Read,Grep,Glob,Write,Edit,Agent,Bash(python3:*),Bash(git:*)"
-    flags = []
-    if sandbox:
-        flags = ["--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-                 "--disallowedTools", "WebSearch,WebFetch"]
-    else:
-        allowed += ",WebSearch,WebFetch,Bash(gh:*)"
-    return [executable, "--add-dir", str(library.root()), "--allowedTools", allowed,
-            *flags, "-p", prompt]
+    return [executable, *host_arguments(host, saved["environment"] == "sandbox", prompt, library.root())]
 
 
 def run_host(saved, check, lock_fd):
-    plan = watch.read_object(check / "plan.json")
-    cwd = (plan.get("repository") or {}).get("root") or check
     env = dict(os.environ, LUMOS_HOME=str(library.root().parent))
     # Keep the batch lock alive if the parent exits while the host is still running.
     with (check / "work" / "host.log").open("w", encoding="utf-8") as log:
-        subprocess.run(host_command(saved, check), cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+        subprocess.run(host_command(saved, check), cwd=check, env=env, stdin=subprocess.DEVNULL,
                        stdout=log, stderr=subprocess.STDOUT, pass_fds=(lock_fd,), check=True,
                        timeout=1800)
 
@@ -97,6 +100,11 @@ def process(saved, now, lock_fd):
         _, current = watch.get_watch(saved["id"])
         if check:
             manifest = library.manifest(check, running=True)
+            if outcome == "incomplete" and not library.manifest(check):
+                failed_plan = watch.read_object(check / "plan.json")
+                failed_plan["gaps"].append({"source": saved["host"],
+                                            "reason": "The headless host did not publish a validated report."})
+                library.save(check / "plan.json", failed_plan)
             if manifest:
                 library.save(check / "session.json", dict(manifest, state="failed", ended=library.now()))
         if current == saved:
