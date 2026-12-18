@@ -88,7 +88,7 @@ def cmd_init(args):
         "rounds": [],
         "gaps": [],
     }
-    _start(plan, stamp)
+    print(_start(plan, stamp))
 
 
 def _start(plan, stamp):
@@ -98,14 +98,18 @@ def _start(plan, stamp):
     session = library.initialize(f"{stamp}-{_slug(plan["question"])}-{secrets.token_hex(6)}", plan)
     _write(session / "plan.json", plan)
     _write(session / "evidence.json", [])
-    print(session)
+    return session
 
 
 def cmd_watch_check(args):
+    print(start_watch_check(args.id, args.host))
+
+
+def start_watch_check(watch_id, host, scheduled=False):
     if not watch.folder().is_dir():
         raise ValueError("unknown watch ID")
     with library.locked():
-        saved, records = watch.check_inputs(args.id, args.host)
+        saved, records = watch.check_inputs(watch_id, host)
         repository = saved.get("repository")
         gaps = []
         if repository:
@@ -128,6 +132,8 @@ def cmd_watch_check(args):
             "watch_id": saved["id"], "baseline": saved["baseline"], "checklist": saved["checklist"],
             "prior_sources": [],
         }
+        if scheduled:
+            plan["scheduled"] = True
         seen = set()
         for record in records:
             if record["status"] not in ("supported", "disputed"):
@@ -148,7 +154,7 @@ def cmd_watch_check(args):
             else:
                 plan["prior_sources"].append({"worker": key[0], "task": key[1], "source": source})
 
-        _start(plan, datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S"))
+        return _start(plan, datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S"))
 
 
 def cmd_plan(args):
@@ -385,21 +391,25 @@ def cmd_watch_compare(args):
 def cmd_watch_result(args):
     path = Path(args.session).absolute()
     with library.locked():
-        manifest = library.manifest(path)
-        if not manifest:
-            raise ValueError("expected a published watch check")
-        plan = _read(path / "plan.json")
-        _require_watch_review(plan)
-        errors = validate.validate_session(path)
-        if errors:
-            raise ValueError("; ".join(errors))
-        article = _read(path / "article.json")
-        outcome = "unchanged"
-        if manifest["state"] == "partial":
-            outcome = "incomplete"
-        elif article.get("changes"):
-            outcome = "changed"
+        plan, manifest, outcome = published_watch_result(path)
+        if plan.get("scheduled"):
+            raise ValueError("the due watch runner records scheduled results")
         print(watch.record_result(path, plan, manifest["published"], outcome))
+
+
+def published_watch_result(path):
+    manifest = library.manifest(path)
+    if not manifest:
+        raise ValueError("expected a published watch check")
+    plan = _read(path / "plan.json")
+    _require_watch_review(plan)
+    errors = validate.validate_session(path)
+    if errors:
+        raise ValueError("; ".join(errors))
+    article = _read(path / "article.json")
+    if manifest["state"] == "partial":
+        return plan, manifest, "incomplete"
+    return plan, manifest, "changed" if article.get("changes") else "unchanged"
 
 
 def cmd_publish(args):
@@ -462,7 +472,7 @@ def cmd_stop(args):
         library.save(path / "session.json", m)
         if args.state == "failed":
             plan = _read(path / "plan.json")
-            if plan.get("watch_id"):
+            if plan.get("watch_id") and not plan.get("scheduled"):
                 print(watch.record_result(path, plan, m["ended"], "incomplete"))
 
 
