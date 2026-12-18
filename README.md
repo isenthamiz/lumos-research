@@ -114,6 +114,15 @@ codex exec --add-dir "$HOME/.lumos/report" --sandbox workspace-write \
   "\$lumos <question>" < /dev/null
 ```
 
+Watch checks use the same headless research tools. They start in the private check directory and receive the saved repository path in the plan. The scheduled Codex command uses workspace-write with approvals set to never, skips user configuration, and disables apps and plugins. The scheduled Claude Code command runs with `dontAsk`, an empty MCP configuration and this tool list:
+
+| Environment | Claude Code allowed tools | Codex research access |
+| --- | --- | --- |
+| Personal | Read, Grep, Glob, Write, Edit, Agent, WebSearch, WebFetch, and Bash for `python3`, `git` and `gh` | File reads, workspace writes, shell, agents, web search and shell network access |
+| Sandbox | Read, Grep, Glob, Write, Edit, Agent, and Bash for `python3` and `git` | File reads, workspace writes, shell and agents. Web search and shell network access are disabled |
+
+The skill uses only local fixtures for sandbox research. Record refused tools or unavailable sources as gaps.
+
 ## Watches
 
 Start with a complete report that has `article.json`. Rerun the question if the report is partial or predates structured answers. Use `/lumos` in Claude Code in place of `$lumos`.
@@ -130,9 +139,23 @@ $lumos watch stop <watch-id>
 
 Review the proposed must-haves and change criteria in chat. Only confirmation creates a private JSON file under `~/.lumos/watches/` and protects the baseline. Each watch keeps the confirmed checklist, original question and profile, repository context, host and check budget (default 4 workers, 2 rounds and 20 fetches).
 
-Daily, weekly and monthly schedules start at confirmation or resume in UTC. Monthly dates clamp to the last day of a shorter month. The list shows last checked, next due and last result. Run a check manually from the host that created the watch. It uses the saved checklist, assignments and budget to research a fresh answer and reopens earlier sources where available. Each round receives independent review. A complete check that finds a checklist change cites both runs and becomes the new protected baseline. Unchanged and incomplete checks keep comparing against the last reported baseline. Run `watch run-due` to process active watches whose due date has passed. This launches each check on its saved host using the installed CLI and its existing sign-in. If the host is unavailable or coverage is incomplete, the watch keeps its baseline and retries once the next day. Missed dates produce one check, and monthly dates return to the original day when the month allows it. A sandbox replay can use `watch run-due --date YYYY-MM-DD` to select a UTC date. The automatic job that invokes this command is pending.
+Daily, weekly and monthly schedules start at confirmation or resume in UTC. Monthly dates clamp to the last day of a shorter month. The list shows last checked, next due and last result. Run a check manually from the host that created the watch. It uses the saved checklist, assignments and budget to research a fresh answer and reopens earlier sources where available. Each round receives independent review. A complete check that finds a checklist change cites both runs and becomes the new protected baseline. Unchanged and incomplete checks keep comparing against the last reported baseline. Run `watch run-due` to process active watches whose due date has passed. This launches each check on its saved host using the installed CLI and its existing sign-in. If the host is unavailable or coverage is incomplete, the watch keeps its baseline and retries once the next day. Missed dates produce one check, and monthly dates return to the original day when the month allows it. A sandbox replay can use `watch run-due --date YYYY-MM-DD` to select a UTC date.
 
 Pausing skips missed dates and retains protection. Stopping is permanent and releases protection when no active or paused watch still uses the report. User pins are independent.
+
+### Optional macOS background checks
+
+Install the job from a checkout you keep on disk, with Lumos installed in each host you use. Keep the saved hosts signed in and on your terminal's PATH.
+
+```bash
+python3 scripts/install_launchd.py --preview
+python3 scripts/install_launchd.py
+python3 scripts/install_launchd.py --uninstall
+```
+
+The installer shows the exact job command and both hosts' tool settings. Type `yes` to install. The LaunchAgent runs `watch.py run-due --notify` daily at 09:00 local time in your macOS login session. Each new date uses the existing missed-run and retry rules. Uninstalling removes the job and leaves the private watch library intact.
+
+Changed and incomplete checks use generic macOS notifications. If macOS suppresses banners, check Notification settings and use `watch list` for status. Unchanged checks update the last checked time silently.
 
 ## Known limitations
 

@@ -222,7 +222,9 @@ def main():
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("preview").add_argument("report")
     sub.add_parser("list")
-    sub.add_parser("run-due").add_argument("--date", help="sandbox-only test date (YYYY-MM-DD, UTC)")
+    due = sub.add_parser("run-due")
+    due.add_argument("--date", help="sandbox-only test date (YYYY-MM-DD, UTC)")
+    due.add_argument("--notify", action="store_true", help="show macOS notifications for watch outcomes")
     for action in ("pause", "resume", "stop"):
         sub.add_parser(action).add_argument("id")
     p = sub.add_parser("create", allow_abbrev=False)
@@ -241,6 +243,10 @@ def main():
             from run_due import run
 
             result = run(args.date)
+            if args.notify:
+                from notifications import notify
+
+                notify(result)
         elif args.action == "list":
             fields = ("id", "question", "state", "schedule", "host", "last_checked", "next_due", "last_result")
             result = [{k: w[k] for k in fields} for _, w in records()]
